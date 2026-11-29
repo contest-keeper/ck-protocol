@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/contest-keeper/ck-protocol/compare/v0.6.1...v0.7.0) (2026-11-29)
+
+
+### Features
+
+* add the allow_other_wifi setting ([#57](https://github.com/contest-keeper/ck-protocol/issues/57)) ([e395823](https://github.com/contest-keeper/ck-protocol/commit/e3958239d7d61e18fefaa08f5ef15432144b9095))
+
 ## [0.6.1](https://github.com/contest-keeper/ck-protocol/compare/v0.6.0...v0.6.1) (2026-11-26)
 
 
