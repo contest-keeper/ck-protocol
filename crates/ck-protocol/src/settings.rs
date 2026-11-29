@@ -52,6 +52,9 @@ pub struct Settings {
     /// The venue network. The secret inside is written only to the stick's config file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wifi: Option<Wifi>,
+    /// Lets the contestant add and edit networks. Off by default: the stick only joins the networks
+    /// already set up on it.
+    pub allow_other_wifi: bool,
     /// The agent switches Bluetooth off with `rfkill` at every boot. Off by default, so sticks made
     /// before this setting existed behave as before.
     pub block_bluetooth: bool,
@@ -78,6 +81,7 @@ impl Default for Settings {
             recording: Recording::default(),
             api: Api::default(),
             wifi: None,
+            allow_other_wifi: false,
             block_bluetooth: false,
             block_usb_storage: false,
             admin_password_hash: None,
@@ -255,6 +259,21 @@ mod tests {
         assert!(config.settings.block_usb_storage);
         let json = serde_json::to_value(&config).expect("serializes");
         assert_eq!(json["block_usb_storage"], true);
+    }
+
+    #[test]
+    fn other_networks_are_not_allowed_unless_asked() {
+        let config: StickConfig = serde_json::from_str(SAMPLE).expect("valid file");
+        assert!(
+            !config.settings.allow_other_wifi,
+            "an older file has no setting"
+        );
+
+        let allowed = SAMPLE.replace("\"team\"", "\"allow_other_wifi\": true, \"team\"");
+        let config: StickConfig = serde_json::from_str(&allowed).expect("valid file");
+        assert!(config.settings.allow_other_wifi);
+        let json = serde_json::to_value(&config).expect("serializes");
+        assert_eq!(json["allow_other_wifi"], true);
     }
 
     #[test]
