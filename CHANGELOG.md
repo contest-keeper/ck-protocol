@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/contest-keeper/ck-protocol/compare/v0.7.0...v0.7.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* move ck-crypto to ed25519-dalek 3 for the patched curve25519-dalek ([#59](https://github.com/contest-keeper/ck-protocol/issues/59)) ([25c803a](https://github.com/contest-keeper/ck-protocol/commit/25c803ace756342cde38aed56f56c80f1b5d0c6a))
+
 ## [0.7.0](https://github.com/contest-keeper/ck-protocol/compare/v0.6.1...v0.7.0) (2026-11-29)
 
 
