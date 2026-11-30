@@ -7,6 +7,22 @@
 <p align="center">The shared Rust code of Contest Keeper: settings, events and signing.<br>
 Used by <a href="https://github.com/contest-keeper/ck-os">ck-os</a>, <a href="https://github.com/contest-keeper/ck-forge">ck-forge</a> and <a href="https://github.com/contest-keeper/ck-hub">ck-hub</a>.</p>
 
+<p align="center">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-b7410e?style=flat-square&logo=rust">
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
+  <img alt="Status: work in progress" src="https://img.shields.io/badge/status-work%20in%20progress-d69e2e?style=flat-square">
+  <a href="https://github.com/contest-keeper/ck-protocol/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/contest-keeper/ck-protocol?style=flat-square"></a>
+  <img alt="Reviewed by CodeRabbit" src="https://img.shields.io/coderabbit/prs/github/contest-keeper/ck-protocol?style=flat-square&label=Reviewed%20by%20CodeRabbit&logo=coderabbit">
+</p>
+
+<p align="center">
+  <a href="#build-and-test">Build and test</a> ·
+  <a href="https://github.com/contest-keeper/ck-os">ck-os</a> ·
+  <a href="https://github.com/contest-keeper/ck-forge">ck-forge</a> ·
+  <a href="https://github.com/contest-keeper/ck-hub">ck-hub</a> ·
+  <a href="https://github.com/contest-keeper">Contest Keeper</a>
+</p>
+
 Three crates:
 
 - `ck-protocol`: the data types. The stick's settings (`config.json`), heartbeats, events, Hub commands, and the
