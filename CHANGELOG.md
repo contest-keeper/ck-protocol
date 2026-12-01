@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.7.1](https://github.com/contest-keeper/ck-protocol/compare/v0.7.0...v0.7.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* move ck-crypto to ed25519-dalek 3 for the patched curve25519-dalek ([#59](https://github.com/contest-keeper/ck-protocol/issues/59)) ([25c803a](https://github.com/contest-keeper/ck-protocol/commit/25c803ace756342cde38aed56f56c80f1b5d0c6a))
+
+## [0.7.0](https://github.com/contest-keeper/ck-protocol/compare/v0.6.1...v0.7.0) (2026-11-29)
+
+
+### Features
+
+* add the allow_other_wifi setting ([#57](https://github.com/contest-keeper/ck-protocol/issues/57)) ([e395823](https://github.com/contest-keeper/ck-protocol/commit/e3958239d7d61e18fefaa08f5ef15432144b9095))
+
+## [0.6.1](https://github.com/contest-keeper/ck-protocol/compare/v0.6.0...v0.6.1) (2026-11-26)
+
+
+### Bug Fixes
+
+* harden settings checks and the efi dot entry repair ([#54](https://github.com/contest-keeper/ck-protocol/issues/54)) ([2100b30](https://github.com/contest-keeper/ck-protocol/commit/2100b309a5e4a637039d8b79f70e8a25992c4f9c))
+
+## [0.6.0](https://github.com/contest-keeper/ck-protocol/compare/v0.5.1...v0.6.0) (2026-11-24)
+
+
+### Features
+
+* add the block_usb_storage setting ([#52](https://github.com/contest-keeper/ck-protocol/issues/52)) ([9af064a](https://github.com/contest-keeper/ck-protocol/commit/9af064ac5e9b1d1fd788485a329c98ac46c1f98a))
+
+## [0.5.1](https://github.com/contest-keeper/ck-protocol/compare/v0.5.0...v0.5.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* refuse wallpaper names with a colon or control characters ([#49](https://github.com/contest-keeper/ck-protocol/issues/49)) ([02e1813](https://github.com/contest-keeper/ck-protocol/commit/02e18132f7700eedd9ee9681c032b8fc72d1a71e))
+
+## [0.5.0](https://github.com/contest-keeper/ck-protocol/compare/v0.4.0...v0.5.0) (2026-11-20)
+
+
+### Features
+
+* add signed stick settings ([#40](https://github.com/contest-keeper/ck-protocol/issues/40)) ([f4796fe](https://github.com/contest-keeper/ck-protocol/commit/f4796fe7f0546076f1013fb842f85af30dbfb05d))
+
+## [0.4.0](https://github.com/contest-keeper/ck-protocol/compare/v0.3.0...v0.4.0) (2026-11-19)
+
+
+### Features
+
+* add the first boot enrolment config ([293131b](https://github.com/contest-keeper/ck-protocol/commit/293131bab0de9c55d508d04f446b3803420f1ec0))
+* add the signed screen unlock action ([e2c72b0](https://github.com/contest-keeper/ck-protocol/commit/e2c72b0378696447049a0dbe9df29e87bca2b46d))
+
+## [0.3.0](https://github.com/contest-keeper/ck-protocol/compare/v0.2.0...v0.3.0) (2026-11-19)
+
+
+### Features
+
+* read and write files on the ckconfig partition in ck-image ([#35](https://github.com/contest-keeper/ck-protocol/issues/35)) ([407dc1c](https://github.com/contest-keeper/ck-protocol/commit/407dc1c61070b5c37c6c32b3e3decc317e7e31d4))
+
 ## [0.2.0](https://github.com/contest-keeper/ck-protocol/compare/v0.1.0...v0.2.0) (2026-11-18)
 
 
