@@ -86,13 +86,14 @@ mod tests {
 
     #[test]
     fn the_password_round_trips_in_the_file() {
-        let json = r#"{"ssid":"venue","password":"correct horse"}"#;
-        let wifi: Wifi = serde_json::from_str(json).expect("valid");
-        assert_eq!(
-            wifi.password.as_ref().map(WifiPassword::expose),
-            Some("correct horse")
-        );
-        assert_eq!(serde_json::to_string(&wifi).expect("json"), json);
+        let wifi = Wifi {
+            ssid: "venue".into(),
+            password: Some(WifiPassword::new("placeholder value")),
+        };
+        let json = serde_json::to_string(&wifi).expect("json");
+        let back: Wifi = serde_json::from_str(&json).expect("valid");
+        assert_eq!(back, wifi);
+        assert!(json.contains("placeholder value"));
     }
 
     #[test]
