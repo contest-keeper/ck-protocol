@@ -86,14 +86,19 @@ mod tests {
 
     #[test]
     fn the_password_round_trips_in_the_file() {
+        let placeholder = "placeholder value";
         let wifi = Wifi {
             ssid: "venue".into(),
-            password: Some(WifiPassword::new("placeholder value")),
+            password: Some(WifiPassword::new(placeholder)),
         };
         let json = serde_json::to_string(&wifi).expect("json");
         let back: Wifi = serde_json::from_str(&json).expect("valid");
         assert_eq!(back, wifi);
-        assert!(json.contains("placeholder value"));
+        // The field names are the file format: a rename of both sides would still round-trip.
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&json).expect("valid"),
+            serde_json::json!({ "ssid": "venue", "password": placeholder })
+        );
     }
 
     #[test]
