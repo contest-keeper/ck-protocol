@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/contest-keeper/ck-protocol/compare/v0.7.1...v0.7.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* resolve sonarcloud findings ([#66](https://github.com/contest-keeper/ck-protocol/issues/66)) ([a00f27f](https://github.com/contest-keeper/ck-protocol/commit/a00f27fc88479890a6979badbfcf60df544359de))
+
 ## [0.7.1](https://github.com/contest-keeper/ck-protocol/compare/v0.7.0...v0.7.1) (2026-11-30)
 
 
