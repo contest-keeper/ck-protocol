@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::allowed_sites::validate_allowed_sites;
 use crate::ids::StickId;
 use crate::time::Timestamp;
 
@@ -38,6 +39,14 @@ pub enum Action {
     StartRecording,
     /// Stop the screen recorder until the next start or boot. Same capability as `start_recording`.
     StopRecording,
+    /// The organiser's complete list of extra allowed websites, a full replace: the same list again
+    /// changes nothing and an empty list clears it. The stick adds it on top of the settings file's
+    /// list, never removes an entry of that list, keeps it until the next `set_allowed_sites` and
+    /// reports its hash as `allowed_sites_sha256`. Every entry must pass
+    /// [`validate_allowed_sites`]. Send it only to a stick whose heartbeat has `allowed_sites_sha256`.
+    SetAllowedSites {
+        sites: Vec<String>,
+    },
 }
 
 /// The file name of the picture a stick uploads for the screenshot command `command_id`: how the
@@ -107,6 +116,7 @@ impl Command {
                 .all(|c| c.is_ascii_alphanumeric() || c == '-');
         let action_ok = match &self.action {
             Action::Message { text } => is_valid_message_text(text),
+            Action::SetAllowedSites { sites } => validate_allowed_sites(sites).is_ok(),
             _ => true,
         };
         id_ok && action_ok
@@ -137,7 +147,7 @@ pub enum Refusal {
     BadLifetime,
     #[error("the command was already run")]
     Replayed,
-    #[error("the command id or text is not valid")]
+    #[error("the command id, text or site list is not valid")]
     Malformed,
 }
 
@@ -212,6 +222,62 @@ mod tests {
             let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
             assert_eq!(back, action);
         }
+    }
+
+    #[test]
+    fn set_allowed_sites_is_written_with_its_list() {
+        let action = Action::SetAllowedSites {
+            sites: vec!["example.org".into(), "*.judge.example.org".into()],
+        };
+        let json = serde_json::to_value(command(action.clone())).expect("json");
+        assert_eq!(
+            json["action"],
+            serde_json::json!({"type": "set_allowed_sites", "sites": ["example.org", "*.judge.example.org"]})
+        );
+        let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
+        assert_eq!(back, action);
+        // An empty list is a command too: it clears the overlay.
+        let empty = serde_json::json!({"type": "set_allowed_sites", "sites": []});
+        let back: Action = serde_json::from_value(empty).expect("known");
+        assert_eq!(back, Action::SetAllowedSites { sites: vec![] });
+        // The list is required: a missing one must not read as "clear everything".
+        assert!(
+            serde_json::from_value::<Action>(serde_json::json!({"type": "set_allowed_sites"}))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn set_allowed_sites_is_checked_like_any_command_and_its_list_is_validated() {
+        let now = at("2026-11-18T10:01:00Z");
+        let good = command(Action::SetAllowedSites {
+            sites: vec!["example.org".into()],
+        });
+        assert_eq!(good.check(&stick(), now), Ok(()));
+        let clear = command(Action::SetAllowedSites { sites: vec![] });
+        assert_eq!(clear.check(&stick(), now), Ok(()));
+        // The one-hour lifetime still applies: the stick keeps the result, not the command.
+        let mut long = good.clone();
+        long.expires_at = at("2026-11-18T11:00:01Z");
+        assert_eq!(long.check(&stick(), now), Err(Refusal::BadLifetime));
+        for bad in ["127.0.0.1", "*.com", "localhost", "Example.org", "a.org:80"] {
+            let c = command(Action::SetAllowedSites {
+                sites: vec![bad.into()],
+            });
+            assert_eq!(c.check(&stick(), now), Err(Refusal::Malformed), "{bad}");
+        }
+        let twice = command(Action::SetAllowedSites {
+            sites: vec!["a.org".into(), "a.org".into()],
+        });
+        assert_eq!(twice.check(&stick(), now), Err(Refusal::Malformed));
+    }
+
+    #[test]
+    fn an_unknown_action_is_not_read_so_an_old_stick_runs_nothing() {
+        // What an agent that predates `set_allowed_sites` sees: the command does not parse, so it
+        // is never run.
+        let json = serde_json::json!({"type": "set_allowed_sites_v9", "sites": []});
+        assert!(serde_json::from_value::<Action>(json).is_err());
     }
 
     #[test]

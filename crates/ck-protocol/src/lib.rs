@@ -7,6 +7,7 @@
 //! Field names are `snake_case`. A value that is missing is left out when writing, never `null`, and
 //! unknown fields are ignored when reading, so a newer writer does not break an older reader.
 
+pub mod allowed_sites;
 pub mod api;
 pub mod branding;
 pub mod command;
@@ -22,6 +23,10 @@ pub mod validation;
 pub mod wifi;
 
 pub use self::time::{LocalDateTime, ParseLocalDateTimeError, ParseTimestampError, Timestamp};
+pub use allowed_sites::{
+    MAX_ALLOWED_SITE_LENGTH, MAX_ALLOWED_SITES, SiteError, allowed_sites_sha256, to_proxy_domain,
+    validate_allowed_site, validate_allowed_sites,
+};
 pub use api::Api;
 pub use branding::{Bookmark, Branding, render_computer_name};
 pub use command::{

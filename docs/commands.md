@@ -18,7 +18,8 @@ normal event queue, so the Hub sees the outcome and stops re-sending that comman
 
 ```
 Command { id, stick_id, issued_at, expires_at, action }
-action = message { text } | lock_screen | shutdown
+action = message { text } | lock_screen | unlock_screen | shutdown | screenshot
+       | start_recording | stop_recording | set_allowed_sites { sites }
 SignedCommand { command, signature }
 ```
 
@@ -42,6 +43,45 @@ SignedCommand { command, signature }
 Any failure sends an ack with result `refused` and a reason (`bad_signature`, `wrong_stick`,
 `expired`, `not_yet_valid`, `bad_lifetime`, `replayed`, `malformed`) and runs nothing. Running and
 failing sends `failed`; success sends `ok`. The ack never contains the message text.
+
+## Allowed sites from the Hub (`set_allowed_sites`)
+
+```
+action = set_allowed_sites { sites: [string] }
+{"type":"set_allowed_sites","sites":["example.org","*.judge.example.org"]}
+```
+
+An organiser can allow extra websites for a whole contest while it runs. The list is an **overlay**:
+the complete organiser list, a full replace (the same list twice changes nothing, `[]` clears it). The
+stick adds it to the list from `config.json` / the image and never removes an entry of that list. The
+Hub sends one command per stick.
+
+- **Entries** (`validate_allowed_site`): a lowercase host name (`example.org`) or one leading
+  wildcard (`*.example.org`: the name and everything below it; the proxy form is `.example.org`, see
+  `to_proxy_domain`). Refused: IP addresses (v4, v6, numeric forms), `localhost`, a name without a
+  dot, a bare top-level domain, a wildcard over a public suffix (`*.com`, `*.co.uk`, `*.github.io`;
+  the list in `allowed_sites.rs` holds the common ones, not the whole public suffix list), private
+  names (`.local`, `.localhost`, `.internal`, `.lan`, `.home`, `.corp`, `.intranet`, `.private`,
+  `.invalid`, `.test`, `.arpa`, `.onion`), upper case, whitespace, ports, paths, schemes, `@`, `xn--`
+  (punycode) labels, non-ASCII, empty labels (`a..b`, trailing dot), labels over 63 characters or
+  starting or ending with `-`.
+- **Limits**: `MAX_ALLOWED_SITE_LENGTH` = 255 characters per entry (the host part at most 253),
+  `MAX_ALLOWED_SITES` = 200 entries, no duplicate entries (`validate_allowed_sites`).
+- `Command::check` returns `malformed` when the list does not pass, so a stick that follows the check
+  order never touches the proxy with a bad list. The Hub validates before it signs.
+- **Lifetime.** The command keeps the normal window (at most one hour). It only has to be accepted
+  within it: the agent stores the resulting list on the stick, applies it at boot and keeps it until the
+  next `set_allowed_sites`. A stick that was off during the window never sees the command; the Hub
+  notices by the hash below and sends the list again in a new command.
+- **Drift.** The heartbeat has `allowed_sites_sha256` (optional): the SHA-256, 64 lowercase hex digits,
+  of the list the stick applied: entries sorted by byte order, joined with `\n`, no trailing newline
+  (`allowed_sites_sha256()`; the empty list is the hash of the empty text,
+  `e3b0c442…b855`). A stick that supports the command always sends it, so the field also says
+  "send me this command". The Hub sends it only to sticks that report it and re-sends when the hash
+  differs from its own.
+- **Old sticks.** An agent that predates the action cannot parse it and drops the heartbeat reply it is
+  in, so no other command in that reply runs either. That is why the Hub must not send it to a stick
+  without `allowed_sites_sha256`.
 
 ## Not in scope
 

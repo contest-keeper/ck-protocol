@@ -3,8 +3,9 @@
 
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
-    CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, Settings, SignedCommand,
-    StickId, StickMessage, TeamName,
+    CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH,
+    Settings, SignedCommand, StickId, StickMessage, TeamName, allowed_sites_sha256,
+    to_proxy_domain, validate_allowed_site, validate_allowed_sites,
 };
 use proptest::prelude::*;
 
@@ -81,5 +82,26 @@ proptest! {
         let _ = is_valid_password(&text);
         let _ = StickMessage { text: text.clone() }.is_valid();
         let _ = TeamName { team: text }.is_valid();
+    }
+
+    #[test]
+    fn arbitrary_site_text_never_panics_and_accepted_sites_are_plain_names(site in any::<String>()) {
+        if validate_allowed_site(&site).is_ok() {
+            prop_assert!(site.len() <= MAX_ALLOWED_SITE_LENGTH);
+            prop_assert!(site.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.' | b'*')));
+            prop_assert!(!site.trim_start_matches("*.").contains('*'));
+            prop_assert!(!to_proxy_domain(&site).contains('*'));
+        }
+        let _ = validate_allowed_sites(&[site.clone(), site]);
+    }
+
+    #[test]
+    fn hostile_site_lists_never_panic_and_the_hash_ignores_order(
+        mut sites in prop::collection::vec(any::<String>(), 0..300)
+    ) {
+        let _ = validate_allowed_sites(&sites);
+        let forward = allowed_sites_sha256(&sites);
+        sites.reverse();
+        prop_assert_eq!(forward, allowed_sites_sha256(&sites));
     }
 }
