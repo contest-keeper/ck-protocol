@@ -191,7 +191,7 @@ fn is_valid_password_hash(hash: &str) -> bool {
         && hash.chars().all(|c| c.is_ascii_graphic() && c != ':')
 }
 
-fn is_valid_identity_text(text: &str) -> bool {
+pub(crate) fn is_valid_identity_text(text: &str) -> bool {
     let length = text.trim().chars().count();
     (1..=MAX_IDENTITY_LENGTH).contains(&length) && !text.chars().any(char::is_control)
 }

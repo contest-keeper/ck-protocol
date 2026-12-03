@@ -63,7 +63,7 @@ pub struct Settings {
     /// written back byte for byte.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub block_usb_storage: bool,
-    /// Password hash for the `icpcadmin` account, in the format `chpasswd -e` takes (for example
+    /// Password hash for the `admin` account, in the format `chpasswd -e` takes (for example
     /// `$6$salt$hash`). Only the hash is stored; the agent applies it at boot. Left out means the
     /// account keeps the image default.
     #[serde(skip_serializing_if = "Option::is_none")]

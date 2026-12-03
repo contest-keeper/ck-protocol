@@ -4,7 +4,7 @@
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
     CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, Settings, SignedCommand,
-    StickId,
+    StickId, StickMessage, TeamName,
 };
 use proptest::prelude::*;
 
@@ -41,6 +41,8 @@ proptest! {
         let _ = serde_json::from_slice::<Heartbeat>(&bytes);
         let _ = serde_json::from_slice::<HeartbeatReply>(&bytes);
         let _ = serde_json::from_slice::<EnrolmentConfig>(&bytes);
+        let _ = serde_json::from_slice::<StickMessage>(&bytes);
+        let _ = serde_json::from_slice::<TeamName>(&bytes);
     }
 
     #[test]
@@ -77,5 +79,7 @@ proptest! {
         let _ = EnrolmentCode::parse(&text);
         let _ = is_valid_ssid(&text);
         let _ = is_valid_password(&text);
+        let _ = StickMessage { text: text.clone() }.is_valid();
+        let _ = TeamName { team: text }.is_valid();
     }
 }

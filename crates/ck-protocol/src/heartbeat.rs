@@ -51,6 +51,9 @@ pub struct Heartbeat {
     /// The Hub can send `unlock_screen` only to a stick that advertises it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub screen_unlock: bool,
+    /// The Hub can send `screenshot` only to a stick that advertises it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screenshot: bool,
     /// Left out by a stick that predates the signature check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_trust: Option<ConfigTrust>,
@@ -78,6 +81,7 @@ mod tests {
                 state: RecorderState::Recording,
             },
             screen_unlock: false,
+            screenshot: false,
             config_trust: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
@@ -107,6 +111,16 @@ mod tests {
                 .expect("json")
                 .contains(r#""config_trust":"rejected""#)
         );
+    }
+
+    #[test]
+    fn screenshot_support_is_advertised_only_by_sticks_that_have_it() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert!(!parsed.screenshot);
+        parsed.screenshot = true;
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(json["screenshot"], true);
     }
 
     #[test]
