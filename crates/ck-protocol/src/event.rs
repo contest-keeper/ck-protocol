@@ -7,8 +7,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::command::is_valid_message_text;
 use crate::ids::StickId;
 use crate::time::Timestamp;
+use crate::validation::{MAX_IDENTITY_LENGTH, is_valid_identity_text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,6 +22,38 @@ pub enum EventKind {
     Network,
     /// The stick answering a Hub command; the payload is a `CommandAck`.
     CommandAck,
+    /// The contestant writing to the organisers; the payload is a [`StickMessage`].
+    Message,
+    /// The team name typed on the stick; the payload is a [`TeamName`].
+    Team,
+}
+
+/// The payload of an event of kind `message`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StickMessage {
+    pub text: String,
+}
+
+impl StickMessage {
+    /// The stick checks before queueing, and the Hub again before showing it.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        is_valid_message_text(&self.text)
+    }
+}
+
+/// The payload of an event of kind `team`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamName {
+    pub team: String,
+}
+
+impl TeamName {
+    /// The rule of the `team` setting, and no padding past its length.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.team.chars().count() <= MAX_IDENTITY_LENGTH && is_valid_identity_text(&self.team)
+    }
 }
 
 /// The `prev_hash` of the first event of a boot.
@@ -158,6 +192,45 @@ mod tests {
         let json = serde_json::to_value(&batch).expect("serializes");
         assert_eq!(json["kind"], "network");
         assert_eq!(serde_json::from_value::<Event>(json).expect("valid"), batch);
+    }
+
+    #[test]
+    fn messages_and_team_names_are_written_and_checked() {
+        for (kind, name) in [(EventKind::Message, "message"), (EventKind::Team, "team")] {
+            assert_eq!(serde_json::to_value(kind).expect("json"), name);
+        }
+        let message = StickMessage {
+            text: "a\nb".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&message).expect("json"),
+            json!({ "text": "a\nb" })
+        );
+        let text = |text: &str| StickMessage { text: text.into() }.is_valid();
+        assert!(message.is_valid() && text(&"x".repeat(500)));
+        for bad in ["", &"x".repeat(501), "a\rb", "\u{1b}"] {
+            assert!(!text(bad), "{bad:?}");
+        }
+
+        let team = |team: &str| TeamName { team: team.into() };
+        assert_eq!(
+            serde_json::to_value(team("Team A")).expect("json"),
+            json!({ "team": "Team A" })
+        );
+        assert!(team(&"x".repeat(64)).is_valid());
+        let padded = format!("a{}", " ".repeat(64));
+        for bad in ["", "   ", "a\nb", &"x".repeat(65), &padded] {
+            assert!(!team(bad).is_valid(), "{bad:?}");
+        }
+    }
+
+    /// An older Hub refuses a kind it does not know, and the stick then drops the event for good:
+    /// the Hub must be updated before sticks that send a new kind.
+    #[test]
+    fn an_event_of_an_unknown_kind_does_not_parse() {
+        let mut json = serde_json::to_value(event(1, FIRST_PREV_HASH, "ana")).expect("serializes");
+        json["kind"] = "from_the_future".into();
+        assert!(serde_json::from_value::<Event>(json).is_err());
     }
 
     /// Written by the `chrono` version. Re-serializing must give the same bytes, or the hashes of

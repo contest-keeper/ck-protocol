@@ -29,6 +29,25 @@ pub enum Action {
     LockScreen,
     UnlockScreen,
     Shutdown,
+    /// Take one picture of the screen and upload it as a `snapshot` recording named
+    /// [`screenshot_file`]. Send it only to a stick whose heartbeat has `screenshot`.
+    Screenshot,
+}
+
+/// The file name of the picture a stick uploads for the screenshot command `command_id`: how the
+/// Hub finds the picture of a command.
+#[must_use]
+pub fn screenshot_file(command_id: &str) -> String {
+    format!("screenshot-{command_id}.jpg")
+}
+
+/// 1 to [`MAX_MESSAGE_LENGTH`] characters, no control characters besides line breaks. Holds for
+/// messages in both directions.
+#[must_use]
+pub fn is_valid_message_text(text: &str) -> bool {
+    // A control character could drive a terminal or hide text in whatever shows the message.
+    (1..=MAX_MESSAGE_LENGTH).contains(&text.chars().count())
+        && !text.chars().any(|c| c.is_control() && c != '\n')
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,11 +100,7 @@ impl Command {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-');
         let action_ok = match &self.action {
-            Action::Message { text } => {
-                let length = text.chars().count();
-                (1..=MAX_MESSAGE_LENGTH).contains(&length)
-                    && !text.chars().any(|c| c.is_control() && c != '\n')
-            }
+            Action::Message { text } => is_valid_message_text(text),
             _ => true,
         };
         id_ok && action_ok
@@ -179,6 +194,9 @@ mod tests {
         assert_eq!(json["action"], serde_json::json!({"type": "lock_screen"}));
         let json = serde_json::to_value(command(Action::Shutdown)).expect("json");
         assert_eq!(json["action"], serde_json::json!({"type": "shutdown"}));
+        let json = serde_json::to_value(command(Action::Screenshot)).expect("json");
+        assert_eq!(json["action"], serde_json::json!({"type": "screenshot"}));
+        assert_eq!(screenshot_file("c-1"), "screenshot-c-1.jpg");
     }
 
     #[test]
@@ -235,6 +253,20 @@ mod tests {
         let mut bad_id = command(Action::Shutdown);
         bad_id.id = "a b".to_owned();
         assert_eq!(bad_id.check(&stick(), now), Err(Refusal::Malformed));
+    }
+
+    /// Why the Hub sends a new action only to a stick that advertises it: read as a whole, a reply
+    /// with an action from a newer Hub loses the other commands too.
+    #[test]
+    fn a_whole_reply_with_an_unknown_action_does_not_parse() {
+        let known = SignedCommand {
+            command: command(Action::LockScreen),
+            signature: "00".to_owned(),
+        };
+        let mut unknown = serde_json::to_value(&known).expect("json");
+        unknown["command"]["action"]["type"] = "from_the_future".into();
+        let reply = serde_json::json!({ "commands": [unknown, known] });
+        assert!(serde_json::from_value::<HeartbeatReply>(reply).is_err());
     }
 
     #[test]
