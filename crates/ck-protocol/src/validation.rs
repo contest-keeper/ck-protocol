@@ -142,7 +142,11 @@ impl Settings {
             problems.push(Problem::AdminPasswordHashInvalid);
         }
 
-        check_files(&self.files, &mut problems);
+        check_files(
+            &self.files,
+            self.branding.wallpaper.as_deref(),
+            &mut problems,
+        );
 
         if !self.api.url.is_empty() {
             if !is_valid_http_url(&self.api.url) {
@@ -252,7 +256,7 @@ fn check_branding(branding: &Branding, problems: &mut Vec<Problem>) {
 }
 
 /// Guards the home folder of the contestant: the agent writes what these entries say, as root.
-fn check_files(files: &[StickFile], problems: &mut Vec<Problem>) {
+fn check_files(files: &[StickFile], wallpaper: Option<&str>, problems: &mut Vec<Problem>) {
     if files.len() > MAX_STICK_FILES {
         problems.push(Problem::TooManyFiles(files.len()));
     }
@@ -275,6 +279,11 @@ fn check_files(files: &[StickFile], problems: &mut Vec<Problem>) {
             problems.push(Problem::FileStoredNameInvalid(file.name.clone()));
         }
         stored.push(&file.stored);
+        // The wallpaper is written to the same partition, and FAT ignores case: one would replace
+        // the other.
+        if wallpaper.is_some_and(|name| name.eq_ignore_ascii_case(&file.stored)) {
+            problems.push(Problem::FileStoredNameInvalid(file.name.clone()));
+        }
         if !is_valid_sha256(&file.sha256) {
             problems.push(Problem::FileChecksumInvalid(file.name.clone()));
         }
@@ -535,6 +544,23 @@ mod tests {
             files(vec![unsummed]),
             [Problem::FileChecksumInvalid("a.pdf".to_owned())]
         );
+    }
+
+    #[test]
+    fn a_file_cannot_be_stored_under_the_name_of_the_wallpaper() {
+        let problems = problems_with(|s| {
+            s.branding.wallpaper = Some("FILE-1".to_owned());
+            s.files = vec![file("a.pdf", 1)];
+        });
+        assert_eq!(
+            problems,
+            [Problem::FileStoredNameInvalid("a.pdf".to_owned())]
+        );
+        let fine = problems_with(|s| {
+            s.branding.wallpaper = Some("wall.png".to_owned());
+            s.files = vec![file("a.pdf", 1)];
+        });
+        assert_eq!(fine, NO_PROBLEMS);
     }
 
     #[test]

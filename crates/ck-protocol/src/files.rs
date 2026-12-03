@@ -87,8 +87,14 @@ pub fn is_valid_stick_file_name(name: &str) -> bool {
     let stem = lower.split('.').next().unwrap_or_default().trim_end();
     let reserved = matches!(stem, "con" | "prn" | "aux" | "nul")
         || ["com", "lpt"].iter().any(|prefix| {
-            stem.strip_prefix(prefix)
-                .is_some_and(|digit| digit.len() == 1 && matches!(digit.as_bytes()[0], b'1'..=b'9'))
+            stem.strip_prefix(prefix).is_some_and(|rest| {
+                // Windows also reserves COM and LPT followed by a superscript digit.
+                let mut digits = rest.chars();
+                matches!(
+                    digits.next(),
+                    Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}')
+                ) && digits.next().is_none()
+            })
         });
     !reserved && !lower.ends_with(".desktop")
 }
@@ -160,6 +166,9 @@ mod tests {
             "Nul.tar.gz",
             "COM1",
             "lpt9.log",
+            "COM\u{b9}.txt",
+            "lpt\u{b2}.pdf",
+            "com\u{b3}",
             "launcher.desktop",
             "Launcher.DESKTOP",
             long.as_str(),
