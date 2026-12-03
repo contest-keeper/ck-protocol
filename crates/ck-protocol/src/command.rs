@@ -32,6 +32,12 @@ pub enum Action {
     /// Take one picture of the screen and upload it as a `snapshot` recording named
     /// [`screenshot_file`]. Send it only to a stick whose heartbeat has `screenshot`.
     Screenshot,
+    /// Start the screen recorder now, with the mode in the stick's settings. A stick whose settings say
+    /// `off` refuses: this never turns recording on where the settings do not allow it. Send it only to
+    /// a stick whose heartbeat has `recording_control`.
+    StartRecording,
+    /// Stop the screen recorder until the next start or boot. Same capability as `start_recording`.
+    StopRecording,
 }
 
 /// The file name of the picture a stick uploads for the screenshot command `command_id`: how the
@@ -197,6 +203,15 @@ mod tests {
         let json = serde_json::to_value(command(Action::Screenshot)).expect("json");
         assert_eq!(json["action"], serde_json::json!({"type": "screenshot"}));
         assert_eq!(screenshot_file("c-1"), "screenshot-c-1.jpg");
+        for (action, name) in [
+            (Action::StartRecording, "start_recording"),
+            (Action::StopRecording, "stop_recording"),
+        ] {
+            let json = serde_json::to_value(command(action.clone())).expect("json");
+            assert_eq!(json["action"], serde_json::json!({ "type": name }));
+            let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
+            assert_eq!(back, action);
+        }
     }
 
     #[test]
