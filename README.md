@@ -26,11 +26,14 @@ Used by <a href="https://github.com/contest-keeper/ck-os">ck-os</a>, <a href="ht
 
 Three crates:
 
-- `ck-protocol`: the data types. The stick's settings (`config.json`), heartbeats, events, Hub commands, and the
-  Hub's API types. Data and pure functions only: no files, network or clock.
+- `ck-protocol`: the data types. The stick's settings (`config.json`, including Wi-Fi, branding, recording and
+  files for the contestant's Desktop or Documents), heartbeats, events (logins, submissions, network activity,
+  messages, team names), Hub commands and the rules for sites an organizer allows. Data and pure functions only:
+  no files, network or clock.
 - `ck-crypto`: stick secrets, the signatures that prove a report came from a stick, signed commands and the
   signature of the settings file.
-- `ck-image`: reading and writing the start of a stick image (GPT and EFI partitions).
+- `ck-image`: works on stick image files without Linux tools: reads the partition table (GPT), reads and writes
+  files on the EFI and `CKCONFIG` partitions, and copies and verifies images.
 
 Format notes: [`docs/ckconfig.md`](docs/ckconfig.md) (the stick's config partition) and
 [`docs/commands.md`](docs/commands.md) (Hub commands to a stick).
