@@ -63,7 +63,7 @@ Hub sends one command per stick.
   the list in `allowed_sites.rs` holds the common ones, not the whole public suffix list), private
   names (`.local`, `.localhost`, `.internal`, `.lan`, `.home`, `.corp`, `.intranet`, `.private`,
   `.invalid`, `.test`, `.arpa`, `.onion`), upper case, whitespace, ports, paths, schemes, `@`, `xn--`
-  (punycode) labels, non-ASCII, empty labels (`a..b`, trailing dot), labels over 63 characters or
+  (punycode) labels, non-ASCII, empty labels (`a..b`, trailing dot), a last label that is not letters only (this also refuses numeric and hex IP forms like `127.0.0.0x1`), labels over 63 characters or
   starting or ending with `-`.
 - **Limits**: `MAX_ALLOWED_SITE_LENGTH` = 255 characters per entry (the host part at most 253),
   `MAX_ALLOWED_SITES` = 200 entries, no duplicate entries (`validate_allowed_sites`).

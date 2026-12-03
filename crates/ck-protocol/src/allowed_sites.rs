@@ -114,7 +114,7 @@ pub fn validate_allowed_site(site: &str) -> Result<(), SiteError> {
     }
     let host = site.strip_prefix("*.").unwrap_or(site);
     // Every later check looks at ASCII letters, digits, '-' and '.', so anything else (spaces,
-    // ports, paths, schemes, IPv6, non-ASCII look-alikes, a second '*') stops here.
+    // ports, paths, schemes, IPv6, non-ASCII lookalike characters, a second '*') stops here.
     if !host
         .bytes()
         .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.'))
@@ -146,10 +146,13 @@ pub fn validate_allowed_site(site: &str) -> Result<(), SiteError> {
             return Err(invalid("encoded (xn--) names are not allowed"));
         }
     }
-    // An address ends in digits too ("1.2.3.4", "0x7f.1"); no real top-level domain is numeric.
+    // An address ends in a number ("1.2.3.4", "0x7f.1", "127.0.0.0x1"); a real top-level domain is
+    // letters only (an encoded xn-- one was refused above).
     let last = labels[labels.len() - 1];
-    if last.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(invalid("an IP address is not allowed"));
+    if !last.bytes().all(|b| b.is_ascii_lowercase()) {
+        return Err(invalid(
+            "the last part must be letters only; an IP address is not allowed",
+        ));
     }
     if PRIVATE_SUFFIXES.contains(&last) {
         return Err(invalid("a private or internal name is not allowed"));
@@ -272,6 +275,10 @@ mod tests {
             "*.1.2.3",
             "127.0.0.1",
             "0x7f.1",
+            "127.0.0.0x1",
+            "0x7f.0x0.0x0.0x1",
+            "a.b.c1",
+            "a.b.c-d",
             "0177.0.0.1",
             "2130706433",
             "10.0.0.1",
@@ -343,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wildcard_becomes_the_proxys_leading_dot() {
+    fn a_wildcard_becomes_the_proxy_leading_dot() {
         assert_eq!(to_proxy_domain("*.example.org"), ".example.org");
         assert_eq!(to_proxy_domain("example.org"), "example.org");
     }
