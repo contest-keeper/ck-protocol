@@ -4,8 +4,9 @@
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
     CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH,
-    Settings, SignedCommand, StickId, StickMessage, TeamName, allowed_sites_sha256,
-    to_proxy_domain, validate_allowed_site, validate_allowed_sites,
+    MAX_STICK_FILE_NAME_BYTES, Settings, SignedCommand, StickId, StickMessage, TeamName,
+    allowed_sites_sha256, is_valid_stick_file_name, is_valid_stored_name, to_proxy_domain,
+    validate_allowed_site, validate_allowed_sites,
 };
 use proptest::prelude::*;
 
@@ -82,6 +83,17 @@ proptest! {
         let _ = is_valid_password(&text);
         let _ = StickMessage { text: text.clone() }.is_valid();
         let _ = TeamName { team: text }.is_valid();
+    }
+
+    #[test]
+    fn an_accepted_file_name_is_one_plain_visible_component(name in any::<String>()) {
+        if is_valid_stick_file_name(&name) {
+            prop_assert!(name.len() <= MAX_STICK_FILE_NAME_BYTES);
+            prop_assert!(!name.starts_with('.') && name != "..");
+            prop_assert!(!name.chars().any(|c| c.is_control() || "/\\:".contains(c)));
+            prop_assert!(!name.to_ascii_lowercase().ends_with(".desktop"));
+        }
+        let _ = is_valid_stored_name(&name);
     }
 
     #[test]

@@ -23,6 +23,11 @@ The generic image already has this order (`ck-os/tools/build-image`); nothing ab
 - `config.json` is at the root of the partition: the `StickConfig` document, schema 2.
 - The wallpaper is a file beside it, named by `settings.branding.wallpaper` (a plain file name, no
   folders), at most 4 MiB.
+- `settings.files` lists files for the contestant's Desktop or Documents. Each entry has the name the
+  contestant sees, the target folder, the size, the SHA-256 and the name it is stored under on the
+  partition (`file-1`, `file-2`, ..., never the display name). The list is in the signed settings, so
+  the agent copies a file only when its size and hash match. At most 20 files and 12 MiB in all; the
+  partition is 16 MiB and also holds the settings and the wallpaper.
 - Empty on the generic image: a fresh image has the file system and no `config.json`. The agent then
   keeps the image defaults, as it does today without settings.
 - Request to lane A: also set the GPT partition *name* to `CKCONFIG` (`name=CKCONFIG` in the
