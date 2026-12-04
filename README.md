@@ -81,6 +81,8 @@ reaches them only when they move the pin.
 Heartbeats, events and Hub commands are signed with HMAC-SHA256 and the stick's secret, which both the
 stick and the Hub hold. Report vulnerabilities using the
 [security policy](https://github.com/contest-keeper/.github/blob/main/SECURITY.md).
+Contact for privacy, security, legal matters and abuse:
+[support@contestkeeper.com](mailto:support@contestkeeper.com).
 
 ## Build and test
 
