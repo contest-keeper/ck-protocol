@@ -20,6 +20,7 @@ normal event queue, so the Hub sees the outcome and stops re-sending that comman
 Command { id, stick_id, issued_at, expires_at, action }
 action = message { text } | lock_screen | unlock_screen | shutdown | screenshot
        | start_recording | stop_recording | set_allowed_sites { sites }
+       | set_identity_required { mode: none | name | team }
 SignedCommand { command, signature }
 ```
 

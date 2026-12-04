@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::allowed_sites::validate_allowed_sites;
+use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::time::Timestamp;
 
@@ -46,6 +47,12 @@ pub enum Action {
     /// [`validate_allowed_sites`]. Send it only to a stick whose heartbeat has `allowed_sites_sha256`.
     SetAllowedSites {
         sites: Vec<String>,
+    },
+    /// Change what the stick asks at startup, like lock and unlock. Takes effect at the next boot
+    /// and is kept until the next `set_identity_required`. Send it only to a stick whose heartbeat
+    /// has `identity_required`.
+    SetIdentityRequired {
+        mode: IdentityRequired,
     },
 }
 
@@ -222,6 +229,23 @@ mod tests {
             let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
             assert_eq!(back, action);
         }
+    }
+
+    #[test]
+    fn set_identity_required_is_written_with_its_mode() {
+        let action = Action::SetIdentityRequired {
+            mode: IdentityRequired::Team,
+        };
+        let json = serde_json::to_value(command(action.clone())).expect("json");
+        assert_eq!(
+            json["action"],
+            serde_json::json!({"type": "set_identity_required", "mode": "team"})
+        );
+        let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
+        assert_eq!(back, action);
+        // Only the three modes exist: "both" must not parse.
+        let both = serde_json::json!({"type": "set_identity_required", "mode": "both"});
+        assert!(serde_json::from_value::<Action>(both).is_err());
     }
 
     #[test]

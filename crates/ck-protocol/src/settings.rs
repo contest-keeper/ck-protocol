@@ -4,6 +4,7 @@ use crate::api::Api;
 use crate::branding::{Branding, render_computer_name};
 use crate::contest::Contest;
 use crate::files::StickFile;
+use crate::identity::IdentityRequired;
 use crate::ids::{StickId, Token};
 use crate::network::Network;
 use crate::recording::Recording;
@@ -64,6 +65,10 @@ pub struct Settings {
     /// written back byte for byte.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub block_usb_storage: bool,
+    /// What the stick asks the contestant to type before the desktop appears. Left out while
+    /// `none`, so a file made before this setting existed is written back byte for byte.
+    #[serde(skip_serializing_if = "IdentityRequired::is_none")]
+    pub identity_required: IdentityRequired,
     /// Password hash for the `admin` account, in the format `chpasswd -e` takes (for example
     /// `$6$salt$hash`). Only the hash is stored; the agent applies it at boot. Left out means the
     /// account keeps the image default.
@@ -90,6 +95,7 @@ impl Default for Settings {
             allow_other_wifi: false,
             block_bluetooth: false,
             block_usb_storage: false,
+            identity_required: IdentityRequired::None,
             admin_password_hash: None,
             files: Vec::new(),
         }
@@ -252,6 +258,20 @@ mod tests {
             serde_json::from_value::<StickConfig>(json).expect("valid file"),
             config
         );
+    }
+
+    #[test]
+    fn identity_is_not_asked_unless_set_and_an_old_file_keeps_its_bytes() {
+        let config: StickConfig = serde_json::from_str(SAMPLE).expect("valid file");
+        assert_eq!(config.settings.identity_required, IdentityRequired::None);
+        let written = serde_json::to_value(&config).expect("serializes");
+        assert!(written.get("identity_required").is_none());
+
+        let asked = SAMPLE.replace("\"team\"", "\"identity_required\": \"name\", \"team\"");
+        let config: StickConfig = serde_json::from_str(&asked).expect("valid file");
+        assert_eq!(config.settings.identity_required, IdentityRequired::Name);
+        let json = serde_json::to_value(&config).expect("serializes");
+        assert_eq!(json["identity_required"], "name");
     }
 
     #[test]
