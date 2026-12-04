@@ -7,8 +7,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::command::is_valid_message_text;
 use crate::ids::StickId;
 use crate::time::Timestamp;
+use crate::validation::{MAX_IDENTITY_LENGTH, is_valid_identity_text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,6 +22,38 @@ pub enum EventKind {
     Network,
     /// The stick answering a Hub command; the payload is a `CommandAck`.
     CommandAck,
+    /// The contestant writing to the organisers; the payload is a [`StickMessage`].
+    Message,
+    /// The team name typed on the stick; the payload is a [`TeamName`].
+    Team,
+}
+
+/// The payload of an event of kind `message`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StickMessage {
+    pub text: String,
+}
+
+impl StickMessage {
+    /// The stick checks before queueing, and the Hub again before showing it.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        is_valid_message_text(&self.text)
+    }
+}
+
+/// The payload of an event of kind `team`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamName {
+    pub team: String,
+}
+
+impl TeamName {
+    /// The rule of the `team` setting, and no padding past its length.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.team.chars().count() <= MAX_IDENTITY_LENGTH && is_valid_identity_text(&self.team)
+    }
 }
 
 /// The `prev_hash` of the first event of a boot.
@@ -79,13 +113,17 @@ pub fn verify_chain(
     hash: impl Fn(&[u8]) -> String,
 ) -> Result<(), ChainError> {
     let mut expected_prev = previous_hash.to_owned();
-    for (expected_seq, (at, event)) in (start_seq..).zip(events.iter().enumerate()) {
+    // Counted up after each event only: `start_seq` may come from outside and be `u64::MAX`.
+    let mut next_seq = Some(start_seq);
+    for (at, event) in events.iter().enumerate() {
+        // No number follows `u64::MAX`, so whatever comes after it is out of order.
+        let expected_seq = next_seq.unwrap_or(u64::MAX);
         if let Some(first) = events.first()
             && (event.stick_id != first.stick_id || event.boot_id != first.boot_id)
         {
             return Err(ChainError::Mixed { at });
         }
-        if event.seq != expected_seq {
+        if next_seq.is_none() || event.seq != expected_seq {
             return Err(ChainError::Gap {
                 at,
                 found: event.seq,
@@ -96,6 +134,7 @@ pub fn verify_chain(
             return Err(ChainError::BrokenLink { at });
         }
         expected_prev = hash(&event.canonical_bytes());
+        next_seq = expected_seq.checked_add(1);
     }
     Ok(())
 }
@@ -160,6 +199,45 @@ mod tests {
         assert_eq!(serde_json::from_value::<Event>(json).expect("valid"), batch);
     }
 
+    #[test]
+    fn messages_and_team_names_are_written_and_checked() {
+        for (kind, name) in [(EventKind::Message, "message"), (EventKind::Team, "team")] {
+            assert_eq!(serde_json::to_value(kind).expect("json"), name);
+        }
+        let message = StickMessage {
+            text: "a\nb".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&message).expect("json"),
+            json!({ "text": "a\nb" })
+        );
+        let text = |text: &str| StickMessage { text: text.into() }.is_valid();
+        assert!(message.is_valid() && text(&"x".repeat(500)));
+        for bad in ["", &"x".repeat(501), "a\rb", "\u{1b}"] {
+            assert!(!text(bad), "{bad:?}");
+        }
+
+        let team = |team: &str| TeamName { team: team.into() };
+        assert_eq!(
+            serde_json::to_value(team("Team A")).expect("json"),
+            json!({ "team": "Team A" })
+        );
+        assert!(team(&"x".repeat(64)).is_valid());
+        let padded = format!("a{}", " ".repeat(64));
+        for bad in ["", "   ", "a\nb", &"x".repeat(65), &padded] {
+            assert!(!team(bad).is_valid(), "{bad:?}");
+        }
+    }
+
+    /// An older Hub refuses a kind it does not know, and the stick then drops the event for good:
+    /// the Hub must be updated before sticks that send a new kind.
+    #[test]
+    fn an_event_of_an_unknown_kind_does_not_parse() {
+        let mut json = serde_json::to_value(event(1, FIRST_PREV_HASH, "ana")).expect("serializes");
+        json["kind"] = "from_the_future".into();
+        assert!(serde_json::from_value::<Event>(json).is_err());
+    }
+
     /// Written by the `chrono` version. Re-serializing must give the same bytes, or the hashes of
     /// events already sent would stop matching.
     #[test]
@@ -186,6 +264,24 @@ mod tests {
 
         let before = hash(&events[1].canonical_bytes());
         assert_eq!(verify_chain(&events[2..], 3, &before, hash), Ok(()));
+    }
+
+    #[test]
+    fn the_last_sequence_number_does_not_overflow() {
+        assert_eq!(verify_chain(&[], u64::MAX, FIRST_PREV_HASH, hash), Ok(()));
+        let last = event(u64::MAX, FIRST_PREV_HASH, "ana");
+        let one = std::slice::from_ref(&last);
+        assert_eq!(verify_chain(one, u64::MAX, FIRST_PREV_HASH, hash), Ok(()));
+        let mut after = last.clone();
+        after.prev_hash = hash(&last.canonical_bytes());
+        assert_eq!(
+            verify_chain(&[last, after], u64::MAX, FIRST_PREV_HASH, hash),
+            Err(ChainError::Gap {
+                at: 1,
+                found: u64::MAX,
+                expected: u64::MAX
+            })
+        );
     }
 
     #[test]

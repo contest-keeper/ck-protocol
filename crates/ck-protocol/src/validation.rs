@@ -2,6 +2,10 @@
 
 use crate::api::{is_valid_http_url, is_valid_hub_url};
 use crate::branding::{Branding, COMPUTER_NAME_PLACEHOLDERS};
+use crate::files::{
+    MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
+    is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name,
+};
 use crate::network::is_valid_domain;
 use crate::settings::{LEGACY_SCHEMA, SCHEMA, Settings, StickConfig};
 use crate::wifi::{
@@ -81,6 +85,20 @@ pub enum Problem {
     TokenEmpty,
     #[error("the computer name would be empty, so the pattern and the team need letters or digits")]
     ComputerNameUnusable,
+    #[error("a stick can carry {MAX_STICK_FILES} files at most, not {0}")]
+    TooManyFiles(usize),
+    #[error(
+        "the file name '{0}' is not allowed: up to {MAX_STICK_FILE_NAME_BYTES} bytes, no folders, no hidden or reserved names"
+    )]
+    FileNameInvalid(String),
+    #[error("two files are called '{0}'")]
+    FileNameRepeated(String),
+    #[error("the file '{0}' is not stored under a name the stick knows")]
+    FileStoredNameInvalid(String),
+    #[error("the file '{0}' has no valid checksum")]
+    FileChecksumInvalid(String),
+    #[error("the files together are larger than {MAX_STICK_FILES_TOTAL_BYTES} bytes")]
+    FilesTooLarge,
 }
 
 impl Settings {
@@ -123,6 +141,12 @@ impl Settings {
             // The hash is not copied into the problem.
             problems.push(Problem::AdminPasswordHashInvalid);
         }
+
+        check_files(
+            &self.files,
+            self.branding.wallpaper.as_deref(),
+            &mut problems,
+        );
 
         if !self.api.url.is_empty() {
             if !is_valid_http_url(&self.api.url) {
@@ -191,7 +215,7 @@ fn is_valid_password_hash(hash: &str) -> bool {
         && hash.chars().all(|c| c.is_ascii_graphic() && c != ':')
 }
 
-fn is_valid_identity_text(text: &str) -> bool {
+pub(crate) fn is_valid_identity_text(text: &str) -> bool {
     let length = text.trim().chars().count();
     (1..=MAX_IDENTITY_LENGTH).contains(&length) && !text.chars().any(char::is_control)
 }
@@ -228,6 +252,45 @@ fn check_branding(branding: &Branding, problems: &mut Vec<Problem>) {
         && !is_valid_http_url(home_page)
     {
         problems.push(Problem::HomePageInvalid(home_page.clone()));
+    }
+}
+
+/// Guards the home folder of the contestant: the agent writes what these entries say, as root.
+fn check_files(files: &[StickFile], wallpaper: Option<&str>, problems: &mut Vec<Problem>) {
+    if files.len() > MAX_STICK_FILES {
+        problems.push(Problem::TooManyFiles(files.len()));
+    }
+    let mut names: Vec<(crate::files::FileTarget, String)> = Vec::new();
+    let mut stored: Vec<&str> = Vec::new();
+    let mut total: u64 = 0;
+    for file in files {
+        if !is_valid_stick_file_name(&file.name) {
+            problems.push(Problem::FileNameInvalid(file.name.clone()));
+        }
+        // The same name twice in one folder would overwrite itself; the file system is case
+        // sensitive but a contestant who moves files to Windows is not.
+        let key = (file.target, file.name.to_lowercase());
+        if names.contains(&key) {
+            problems.push(Problem::FileNameRepeated(file.name.clone()));
+        }
+        names.push(key);
+        // Two entries on one stored file would let one hash vouch for two names.
+        if !is_valid_stored_name(&file.stored) || stored.contains(&file.stored.as_str()) {
+            problems.push(Problem::FileStoredNameInvalid(file.name.clone()));
+        }
+        stored.push(&file.stored);
+        // The wallpaper is written to the same partition, and FAT ignores case: one would replace
+        // the other.
+        if wallpaper.is_some_and(|name| name.eq_ignore_ascii_case(&file.stored)) {
+            problems.push(Problem::FileStoredNameInvalid(file.name.clone()));
+        }
+        if !is_valid_sha256(&file.sha256) {
+            problems.push(Problem::FileChecksumInvalid(file.name.clone()));
+        }
+        total = total.saturating_add(file.size);
+    }
+    if total > MAX_STICK_FILES_TOTAL_BYTES {
+        problems.push(Problem::FilesTooLarge);
     }
 }
 
@@ -279,6 +342,7 @@ fn check_usb_label(label: &str, problems: &mut Vec<Problem>) {
 mod tests {
     use super::*;
     use crate::branding::Bookmark;
+    use crate::files::FileTarget;
     use crate::ids::{StickId, Token};
 
     const NO_PROBLEMS: [Problem; 0] = [];
@@ -437,6 +501,97 @@ mod tests {
             assert_eq!(hash(bad), [Problem::AdminPasswordHashInvalid], "{bad:?}");
         }
         assert_eq!(problems_with(|_| {}), NO_PROBLEMS);
+    }
+
+    fn file(name: &str, number: usize) -> StickFile {
+        StickFile {
+            name: name.to_owned(),
+            target: FileTarget::Desktop,
+            stored: crate::files::stored_name(number),
+            size: 10,
+            sha256: "ab".repeat(32),
+        }
+    }
+
+    #[test]
+    fn a_list_of_files_is_checked_before_the_agent_writes_anything() {
+        let files = |list: Vec<StickFile>| problems_with(|s| s.files = list);
+        assert_eq!(files(vec![file("a.pdf", 1), file("b.pdf", 2)]), NO_PROBLEMS);
+        assert_eq!(
+            files(vec![file("../a.pdf", 1)]),
+            [Problem::FileNameInvalid("../a.pdf".to_owned())]
+        );
+        assert_eq!(
+            files(vec![file("a.pdf", 1), file("A.PDF", 2)]),
+            [Problem::FileNameRepeated("A.PDF".to_owned())]
+        );
+        let mut elsewhere = file("A.PDF", 2);
+        elsewhere.target = FileTarget::Documents;
+        assert_eq!(files(vec![file("a.pdf", 1), elsewhere]), NO_PROBLEMS);
+        assert_eq!(
+            files(vec![file("a.pdf", 1), file("b.pdf", 1)]),
+            [Problem::FileStoredNameInvalid("b.pdf".to_owned())]
+        );
+        let mut by_name = file("a.pdf", 1);
+        by_name.stored = "config.json".to_owned();
+        assert_eq!(
+            files(vec![by_name]),
+            [Problem::FileStoredNameInvalid("a.pdf".to_owned())]
+        );
+        let mut unsummed = file("a.pdf", 1);
+        unsummed.sha256 = "xyz".to_owned();
+        assert_eq!(
+            files(vec![unsummed]),
+            [Problem::FileChecksumInvalid("a.pdf".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_file_cannot_be_stored_under_the_name_of_the_wallpaper() {
+        let problems = problems_with(|s| {
+            s.branding.wallpaper = Some("FILE-1".to_owned());
+            s.files = vec![file("a.pdf", 1)];
+        });
+        assert_eq!(
+            problems,
+            [Problem::FileStoredNameInvalid("a.pdf".to_owned())]
+        );
+        let fine = problems_with(|s| {
+            s.branding.wallpaper = Some("wall.png".to_owned());
+            s.files = vec![file("a.pdf", 1)];
+        });
+        assert_eq!(fine, NO_PROBLEMS);
+    }
+
+    #[test]
+    fn too_many_or_too_large_files_are_refused() {
+        let many: Vec<StickFile> = (1..=MAX_STICK_FILES + 1)
+            .map(|n| file(&format!("f{n}.txt"), n.min(MAX_STICK_FILES)))
+            .collect();
+        let problems = problems_with(|s| s.files = many);
+        assert!(problems.contains(&Problem::TooManyFiles(MAX_STICK_FILES + 1)));
+
+        let mut first = file("a.bin", 1);
+        first.size = MAX_STICK_FILES_TOTAL_BYTES;
+        let mut second = file("b.bin", 2);
+        second.size = 1;
+        assert_eq!(
+            problems_with(|s| s.files = vec![first.clone()]),
+            NO_PROBLEMS
+        );
+        assert_eq!(
+            problems_with(|s| s.files = vec![first, second]),
+            [Problem::FilesTooLarge]
+        );
+        let mut huge = file("c.bin", 1);
+        huge.size = u64::MAX;
+        let mut more = file("d.bin", 2);
+        more.size = u64::MAX;
+        assert_eq!(
+            problems_with(|s| s.files = vec![huge, more]),
+            [Problem::FilesTooLarge],
+            "the sum cannot wrap around"
+        );
     }
 
     #[test]

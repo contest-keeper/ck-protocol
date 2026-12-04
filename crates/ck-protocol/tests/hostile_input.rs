@@ -3,8 +3,10 @@
 
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
-    CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, Settings, SignedCommand,
-    StickId,
+    CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH,
+    MAX_STICK_FILE_NAME_BYTES, Settings, SignedCommand, StickId, StickMessage, TeamName,
+    allowed_sites_sha256, is_valid_stick_file_name, is_valid_stored_name, to_proxy_domain,
+    validate_allowed_site, validate_allowed_sites,
 };
 use proptest::prelude::*;
 
@@ -41,6 +43,8 @@ proptest! {
         let _ = serde_json::from_slice::<Heartbeat>(&bytes);
         let _ = serde_json::from_slice::<HeartbeatReply>(&bytes);
         let _ = serde_json::from_slice::<EnrolmentConfig>(&bytes);
+        let _ = serde_json::from_slice::<StickMessage>(&bytes);
+        let _ = serde_json::from_slice::<TeamName>(&bytes);
     }
 
     #[test]
@@ -77,5 +81,39 @@ proptest! {
         let _ = EnrolmentCode::parse(&text);
         let _ = is_valid_ssid(&text);
         let _ = is_valid_password(&text);
+        let _ = StickMessage { text: text.clone() }.is_valid();
+        let _ = TeamName { team: text }.is_valid();
+    }
+
+    #[test]
+    fn an_accepted_file_name_is_one_plain_visible_component(name in any::<String>()) {
+        if is_valid_stick_file_name(&name) {
+            prop_assert!(name.len() <= MAX_STICK_FILE_NAME_BYTES);
+            prop_assert!(!name.starts_with('.') && name != "..");
+            prop_assert!(!name.chars().any(|c| c.is_control() || "/\\:".contains(c)));
+            prop_assert!(!name.to_ascii_lowercase().ends_with(".desktop"));
+        }
+        let _ = is_valid_stored_name(&name);
+    }
+
+    #[test]
+    fn arbitrary_site_text_never_panics_and_accepted_sites_are_plain_names(site in any::<String>()) {
+        if validate_allowed_site(&site).is_ok() {
+            prop_assert!(site.len() <= MAX_ALLOWED_SITE_LENGTH);
+            prop_assert!(site.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.' | b'*')));
+            prop_assert!(!site.trim_start_matches("*.").contains('*'));
+            prop_assert!(!to_proxy_domain(&site).contains('*'));
+        }
+        let _ = validate_allowed_sites(&[site.clone(), site]);
+    }
+
+    #[test]
+    fn hostile_site_lists_never_panic_and_the_hash_ignores_order(
+        mut sites in prop::collection::vec(any::<String>(), 0..300)
+    ) {
+        let _ = validate_allowed_sites(&sites);
+        let forward = allowed_sites_sha256(&sites);
+        sites.reverse();
+        prop_assert_eq!(forward, allowed_sites_sha256(&sites));
     }
 }

@@ -51,6 +51,18 @@ pub struct Heartbeat {
     /// The Hub can send `unlock_screen` only to a stick that advertises it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub screen_unlock: bool,
+    /// The Hub can send `screenshot` only to a stick that advertises it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screenshot: bool,
+    /// The Hub can send `start_recording` and `stop_recording` only to a stick that advertises it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recording_control: bool,
+    /// SHA-256 of the organiser's allowed-sites list the stick has applied, see
+    /// [`allowed_sites_sha256`](crate::allowed_sites_sha256). A stick that understands
+    /// `set_allowed_sites` always sends it (the empty list has a hash too), so its absence means the
+    /// stick cannot take the command. The Hub re-sends the list when this differs from its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_sites_sha256: Option<String>,
     /// Left out by a stick that predates the signature check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_trust: Option<ConfigTrust>,
@@ -78,6 +90,9 @@ mod tests {
                 state: RecorderState::Recording,
             },
             screen_unlock: false,
+            screenshot: false,
+            recording_control: false,
+            allowed_sites_sha256: None,
             config_trust: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
@@ -106,6 +121,49 @@ mod tests {
             serde_json::to_string(&parsed)
                 .expect("json")
                 .contains(r#""config_trust":"rejected""#)
+        );
+    }
+
+    #[test]
+    fn screenshot_support_is_advertised_only_by_sticks_that_have_it() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert!(!parsed.screenshot);
+        parsed.screenshot = true;
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(json["screenshot"], true);
+    }
+
+    #[test]
+    fn recording_control_is_advertised_only_by_sticks_that_have_it() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert!(!parsed.recording_control);
+        assert!(
+            !serde_json::to_string(&parsed)
+                .expect("json")
+                .contains("recording_control")
+        );
+        parsed.recording_control = true;
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(json["recording_control"], true);
+    }
+
+    #[test]
+    fn the_applied_allowed_sites_hash_is_reported_only_by_sticks_that_have_the_command() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert_eq!(parsed.allowed_sites_sha256, None);
+        assert_eq!(serde_json::to_string(&parsed).expect("json"), old);
+        parsed.allowed_sites_sha256 = Some(crate::allowed_sites_sha256(&[]));
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(
+            json["allowed_sites_sha256"],
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            serde_json::from_value::<Heartbeat>(json).expect("valid"),
+            parsed
         );
     }
 

@@ -17,6 +17,7 @@ Used by <a href="https://github.com/contest-keeper/ck-os">ck-os</a>, <a href="ht
 </p>
 
 <p align="center">
+  <a href="#how-it-fits">How it fits</a> ·
   <a href="#build-and-test">Build and test</a> ·
   <a href="https://github.com/contest-keeper/ck-os">ck-os</a> ·
   <a href="https://github.com/contest-keeper/ck-forge">ck-forge</a> ·
@@ -24,16 +25,64 @@ Used by <a href="https://github.com/contest-keeper/ck-os">ck-os</a>, <a href="ht
   <a href="https://github.com/contest-keeper">Contest Keeper</a>
 </p>
 
-Three crates:
+## How it fits
 
-- `ck-protocol`: the data types. The stick's settings (`config.json`), heartbeats, events, Hub commands, and the
-  Hub's API types. Data and pure functions only: no files, network or clock.
+```mermaid
+flowchart LR
+    Forge["Keeper Forge"] -->|writes| Stick["USB stick<br/>Keeper OS + ck-agent"]
+    Forge -->|registers sticks| Hub["Keeper Hub"]
+    Stick -->|signed reports| Hub
+    Hub -->|commands| Stick
+    Stick -->|submissions| Judge["Judge<br/>Codeforces, vJudge"]
+    Judge -->|submission list| Hub
+```
+
+[Keeper Forge](https://github.com/contest-keeper/ck-forge) prepares the sticks,
+[Keeper OS](https://github.com/contest-keeper/ck-os) runs on them,
+[Keeper Hub](https://github.com/contest-keeper/ck-hub) collects what they report and compares it with
+the judge. They share the code in [ck-protocol](https://github.com/contest-keeper/ck-protocol); the Hub is
+deployed with [ck-infra](https://github.com/contest-keeper/ck-infra).
+
+## Crates
+
+This repository is for developers of those programs. Three crates:
+
+- `ck-protocol`: the data types. The stick's settings (`config.json`, including Wi-Fi, branding, recording and
+  files for the contestant's Desktop or Documents), heartbeats, events (logins, submissions, network activity,
+  messages, team names), Hub commands and the rules for sites an organizer allows. Data and pure functions only:
+  no files, network or clock.
 - `ck-crypto`: stick secrets, the signatures that prove a report came from a stick, signed commands and the
   signature of the settings file.
-- `ck-image`: reading and writing the start of a stick image (GPT and EFI partitions).
+- `ck-image`: works on stick image files without Linux tools: reads the partition table (GPT), reads and writes
+  files on the EFI and `CKCONFIG` partitions, and copies and verifies images.
 
 Format notes: [`docs/ckconfig.md`](docs/ckconfig.md) (the stick's config partition) and
 [`docs/commands.md`](docs/commands.md) (Hub commands to a stick).
+
+Who uses which:
+
+```mermaid
+flowchart LR
+    OS["ck-os"] --> P["ck-protocol<br/>data types"]
+    Forge["ck-forge"] --> P
+    Hub["ck-hub"] --> P
+    OS --> C["ck-crypto<br/>signatures"]
+    Forge --> C
+    Hub --> C
+    OS --> I["ck-image<br/>image files"]
+    Forge --> I
+```
+
+The other repositories pin a commit of this one in their `Cargo.toml` (`rev = ...`), so a change here
+reaches them only when they move the pin.
+
+## Security
+
+Heartbeats, events and Hub commands are signed with HMAC-SHA256 and the stick's secret, which both the
+stick and the Hub hold. Report vulnerabilities using the
+[security policy](https://github.com/contest-keeper/.github/blob/main/SECURITY.md).
+Contact for privacy, security, legal matters and abuse:
+[support@contestkeeper.com](mailto:support@contestkeeper.com).
 
 ## Build and test
 

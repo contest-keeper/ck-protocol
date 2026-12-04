@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::allowed_sites::validate_allowed_sites;
 use crate::ids::StickId;
 use crate::time::Timestamp;
 
@@ -29,6 +30,39 @@ pub enum Action {
     LockScreen,
     UnlockScreen,
     Shutdown,
+    /// Take one picture of the screen and upload it as a `snapshot` recording named
+    /// [`screenshot_file`]. Send it only to a stick whose heartbeat has `screenshot`.
+    Screenshot,
+    /// Start the screen recorder now, with the mode in the stick's settings. A stick whose settings say
+    /// `off` refuses: this never turns recording on where the settings do not allow it. Send it only to
+    /// a stick whose heartbeat has `recording_control`.
+    StartRecording,
+    /// Stop the screen recorder until the next start or boot. Same capability as `start_recording`.
+    StopRecording,
+    /// The organiser's complete list of extra allowed websites, a full replace: the same list again
+    /// changes nothing and an empty list clears it. The stick adds it on top of the settings file's
+    /// list, never removes an entry of that list, keeps it until the next `set_allowed_sites` and
+    /// reports its hash as `allowed_sites_sha256`. Every entry must pass
+    /// [`validate_allowed_sites`]. Send it only to a stick whose heartbeat has `allowed_sites_sha256`.
+    SetAllowedSites {
+        sites: Vec<String>,
+    },
+}
+
+/// The file name of the picture a stick uploads for the screenshot command `command_id`: how the
+/// Hub finds the picture of a command.
+#[must_use]
+pub fn screenshot_file(command_id: &str) -> String {
+    format!("screenshot-{command_id}.jpg")
+}
+
+/// 1 to [`MAX_MESSAGE_LENGTH`] characters, no control characters besides line breaks. Holds for
+/// messages in both directions.
+#[must_use]
+pub fn is_valid_message_text(text: &str) -> bool {
+    // A control character could drive a terminal or hide text in whatever shows the message.
+    (1..=MAX_MESSAGE_LENGTH).contains(&text.chars().count())
+        && !text.chars().any(|c| c.is_control() && c != '\n')
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,11 +115,8 @@ impl Command {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-');
         let action_ok = match &self.action {
-            Action::Message { text } => {
-                let length = text.chars().count();
-                (1..=MAX_MESSAGE_LENGTH).contains(&length)
-                    && !text.chars().any(|c| c.is_control() && c != '\n')
-            }
+            Action::Message { text } => is_valid_message_text(text),
+            Action::SetAllowedSites { sites } => validate_allowed_sites(sites).is_ok(),
             _ => true,
         };
         id_ok && action_ok
@@ -116,7 +147,7 @@ pub enum Refusal {
     BadLifetime,
     #[error("the command was already run")]
     Replayed,
-    #[error("the command id or text is not valid")]
+    #[error("the command id, text or site list is not valid")]
     Malformed,
 }
 
@@ -179,6 +210,74 @@ mod tests {
         assert_eq!(json["action"], serde_json::json!({"type": "lock_screen"}));
         let json = serde_json::to_value(command(Action::Shutdown)).expect("json");
         assert_eq!(json["action"], serde_json::json!({"type": "shutdown"}));
+        let json = serde_json::to_value(command(Action::Screenshot)).expect("json");
+        assert_eq!(json["action"], serde_json::json!({"type": "screenshot"}));
+        assert_eq!(screenshot_file("c-1"), "screenshot-c-1.jpg");
+        for (action, name) in [
+            (Action::StartRecording, "start_recording"),
+            (Action::StopRecording, "stop_recording"),
+        ] {
+            let json = serde_json::to_value(command(action.clone())).expect("json");
+            assert_eq!(json["action"], serde_json::json!({ "type": name }));
+            let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
+            assert_eq!(back, action);
+        }
+    }
+
+    #[test]
+    fn set_allowed_sites_is_written_with_its_list() {
+        let action = Action::SetAllowedSites {
+            sites: vec!["example.org".into(), "*.judge.example.org".into()],
+        };
+        let json = serde_json::to_value(command(action.clone())).expect("json");
+        assert_eq!(
+            json["action"],
+            serde_json::json!({"type": "set_allowed_sites", "sites": ["example.org", "*.judge.example.org"]})
+        );
+        let back: Action = serde_json::from_value(json["action"].clone()).expect("known");
+        assert_eq!(back, action);
+        // An empty list is a command too: it clears the overlay.
+        let empty = serde_json::json!({"type": "set_allowed_sites", "sites": []});
+        let back: Action = serde_json::from_value(empty).expect("known");
+        assert_eq!(back, Action::SetAllowedSites { sites: vec![] });
+        // The list is required: a missing one must not read as "clear everything".
+        assert!(
+            serde_json::from_value::<Action>(serde_json::json!({"type": "set_allowed_sites"}))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn set_allowed_sites_is_checked_like_any_command_and_its_list_is_validated() {
+        let now = at("2026-11-18T10:01:00Z");
+        let good = command(Action::SetAllowedSites {
+            sites: vec!["example.org".into()],
+        });
+        assert_eq!(good.check(&stick(), now), Ok(()));
+        let clear = command(Action::SetAllowedSites { sites: vec![] });
+        assert_eq!(clear.check(&stick(), now), Ok(()));
+        // The one-hour lifetime still applies: the stick keeps the result, not the command.
+        let mut long = good.clone();
+        long.expires_at = at("2026-11-18T11:00:01Z");
+        assert_eq!(long.check(&stick(), now), Err(Refusal::BadLifetime));
+        for bad in ["127.0.0.1", "*.com", "localhost", "Example.org", "a.org:80"] {
+            let c = command(Action::SetAllowedSites {
+                sites: vec![bad.into()],
+            });
+            assert_eq!(c.check(&stick(), now), Err(Refusal::Malformed), "{bad}");
+        }
+        let twice = command(Action::SetAllowedSites {
+            sites: vec!["a.org".into(), "a.org".into()],
+        });
+        assert_eq!(twice.check(&stick(), now), Err(Refusal::Malformed));
+    }
+
+    #[test]
+    fn an_unknown_action_is_not_read_so_an_old_stick_runs_nothing() {
+        // What an agent that predates `set_allowed_sites` sees: the command does not parse, so it
+        // is never run.
+        let json = serde_json::json!({"type": "set_allowed_sites_v9", "sites": []});
+        assert!(serde_json::from_value::<Action>(json).is_err());
     }
 
     #[test]
@@ -235,6 +334,20 @@ mod tests {
         let mut bad_id = command(Action::Shutdown);
         bad_id.id = "a b".to_owned();
         assert_eq!(bad_id.check(&stick(), now), Err(Refusal::Malformed));
+    }
+
+    /// Why the Hub sends a new action only to a stick that advertises it: read as a whole, a reply
+    /// with an action from a newer Hub loses the other commands too.
+    #[test]
+    fn a_whole_reply_with_an_unknown_action_does_not_parse() {
+        let known = SignedCommand {
+            command: command(Action::LockScreen),
+            signature: "00".to_owned(),
+        };
+        let mut unknown = serde_json::to_value(&known).expect("json");
+        unknown["command"]["action"]["type"] = "from_the_future".into();
+        let reply = serde_json::json!({ "commands": [unknown, known] });
+        assert!(serde_json::from_value::<HeartbeatReply>(reply).is_err());
     }
 
     #[test]

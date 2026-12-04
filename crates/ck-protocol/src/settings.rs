@@ -3,6 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::api::Api;
 use crate::branding::{Branding, render_computer_name};
 use crate::contest::Contest;
+use crate::files::StickFile;
 use crate::ids::{StickId, Token};
 use crate::network::Network;
 use crate::recording::Recording;
@@ -63,11 +64,16 @@ pub struct Settings {
     /// written back byte for byte.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub block_usb_storage: bool,
-    /// Password hash for the `icpcadmin` account, in the format `chpasswd -e` takes (for example
+    /// Password hash for the `admin` account, in the format `chpasswd -e` takes (for example
     /// `$6$salt$hash`). Only the hash is stored; the agent applies it at boot. Left out means the
     /// account keeps the image default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admin_password_hash: Option<String>,
+    /// Files for the contestant's Desktop or Documents. Their bytes are on the `CKCONFIG`
+    /// partition; the agent copies each one that matches its size and checksum. Left out while
+    /// empty, so a file made before this setting existed is written back byte for byte.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<StickFile>,
 }
 
 impl Default for Settings {
@@ -85,6 +91,7 @@ impl Default for Settings {
             block_bluetooth: false,
             block_usb_storage: false,
             admin_password_hash: None,
+            files: Vec::new(),
         }
     }
 }
@@ -259,6 +266,27 @@ mod tests {
         assert!(config.settings.block_usb_storage);
         let json = serde_json::to_value(&config).expect("serializes");
         assert_eq!(json["block_usb_storage"], true);
+    }
+
+    #[test]
+    fn files_are_left_out_unless_there_are_some_and_an_old_file_keeps_its_bytes() {
+        let config: StickConfig = serde_json::from_str(SAMPLE).expect("valid file");
+        assert_eq!(config.settings.files.len(), 0);
+        let written = serde_json::to_value(&config).expect("serializes");
+        assert!(written.get("files").is_none());
+
+        let listed = SAMPLE.replace(
+            "\"team\"",
+            &format!(
+                "\"files\": [{{\"name\": \"a.pdf\", \"target\": \"documents\", \"stored\": \"file-1\", \"size\": 3, \"sha256\": \"{}\"}}], \"team\"",
+                "0".repeat(64)
+            ),
+        );
+        let config: StickConfig = serde_json::from_str(&listed).expect("valid file");
+        assert_eq!(config.settings.files.len(), 1);
+        assert_eq!(config.settings.files[0].target.folder(), "Documents");
+        let json = serde_json::to_value(&config).expect("serializes");
+        assert_eq!(json["files"][0]["target"], "documents");
     }
 
     #[test]

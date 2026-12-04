@@ -7,11 +7,13 @@
 //! Field names are `snake_case`. A value that is missing is left out when writing, never `null`, and
 //! unknown fields are ignored when reading, so a newer writer does not break an older reader.
 
+pub mod allowed_sites;
 pub mod api;
 pub mod branding;
 pub mod command;
 pub mod contest;
 pub mod event;
+pub mod files;
 pub mod heartbeat;
 pub mod ids;
 pub mod network;
@@ -22,11 +24,23 @@ pub mod validation;
 pub mod wifi;
 
 pub use self::time::{LocalDateTime, ParseLocalDateTimeError, ParseTimestampError, Timestamp};
+pub use allowed_sites::{
+    MAX_ALLOWED_SITE_LENGTH, MAX_ALLOWED_SITES, SiteError, allowed_sites_sha256, to_proxy_domain,
+    validate_allowed_site, validate_allowed_sites,
+};
 pub use api::Api;
 pub use branding::{Bookmark, Branding, render_computer_name};
-pub use command::{AckResult, Action, Command, CommandAck, HeartbeatReply, Refusal, SignedCommand};
+pub use command::{
+    AckResult, Action, Command, CommandAck, HeartbeatReply, Refusal, SignedCommand, screenshot_file,
+};
 pub use contest::{Contest, Platform};
-pub use event::{ChainError, Event, EventKind, FIRST_PREV_HASH, verify_chain};
+pub use event::{
+    ChainError, Event, EventKind, FIRST_PREV_HASH, StickMessage, TeamName, verify_chain,
+};
+pub use files::{
+    FileTarget, MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
+    is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name, stored_name,
+};
 pub use heartbeat::{ConfigTrust, Heartbeat, RecorderState, RecorderStatus};
 pub use ids::{InvalidStickId, StickId, Token};
 pub use network::Network;
