@@ -109,8 +109,13 @@ impl FromStr for Timestamp {
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         OffsetDateTime::parse(text, &Rfc3339)
-            .map(Self::from)
-            .map_err(|_| ParseTimestampError(text.to_owned()))
+            .ok()
+            // An offset can move a time past the years that can be held or written back: a plain
+            // conversion panics, and the text comes from outside.
+            .and_then(|time| time.checked_to_offset(UtcOffset::UTC))
+            .filter(|time| time.year() >= 0)
+            .map(Self)
+            .ok_or_else(|| ParseTimestampError(text.to_owned()))
     }
 }
 
@@ -214,7 +219,15 @@ mod tests {
 
     #[test]
     fn bad_timestamps_are_rejected() {
-        for text in ["", "yesterday", "2026-11-10T09:30:00", "2026-11-10"] {
+        for text in [
+            "",
+            "yesterday",
+            "2026-11-10T09:30:00",
+            "2026-11-10",
+            // In UTC these fall after year 9999 and before year 0.
+            "9999-12-31T23:59:59-00:01",
+            "0000-01-01T00:00:00+00:01",
+        ] {
             assert!(text.parse::<Timestamp>().is_err(), "{text:?}");
         }
     }
