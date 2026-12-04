@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.0](https://github.com/contest-keeper/ck-protocol/compare/v0.7.2...v0.8.0) (2026-12-04)
+
+
+### Features
+
+* add a list of files for the contestant's desktop to the settings ([1786b85](https://github.com/contest-keeper/ck-protocol/commit/1786b85a2850acf193438423adf1addc1a9e1a85))
+* add start and stop recording actions ([#72](https://github.com/contest-keeper/ck-protocol/issues/72)) ([4456a15](https://github.com/contest-keeper/ck-protocol/commit/4456a15f3401bb8bcd1efd2377eedd024f322a38))
+* add the screenshot command and the message and team events ([#70](https://github.com/contest-keeper/ck-protocol/issues/70)) ([aa9083f](https://github.com/contest-keeper/ck-protocol/commit/aa9083ff07ee3ffd3728f7db797e2b3092881ba8))
+* add the set_allowed_sites command ([19f11b3](https://github.com/contest-keeper/ck-protocol/commit/19f11b3cfa91e9ac012baf05aef1865dd0b37a4c))
+
+
+### Bug Fixes
+
+* refuse a timestamp whose utc year cannot be held instead of panicking ([#78](https://github.com/contest-keeper/ck-protocol/issues/78)) ([06f1eed](https://github.com/contest-keeper/ck-protocol/commit/06f1eedc894b629c958ce8289bddfaffef25825c))
+* stop verify_chain overflowing at the last sequence number ([#79](https://github.com/contest-keeper/ck-protocol/issues/79)) ([08f6f2e](https://github.com/contest-keeper/ck-protocol/commit/08f6f2eac93dc4797773713242e618d20feaae97))
+
 ## [0.7.2](https://github.com/contest-keeper/ck-protocol/compare/v0.7.1...v0.7.2) (2026-12-02)
 
 
