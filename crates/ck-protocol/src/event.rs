@@ -26,6 +26,12 @@ pub enum EventKind {
     Message,
     /// The team name typed on the stick; the payload is a [`TeamName`].
     Team,
+    /// The contestant's name typed on the stick; the payload is a [`PersonName`].
+    Name,
+    /// The firewall blocked or flagged something odd; the payload is a [`NetworkAlert`].
+    NetworkAlert,
+    /// Something done with an online-judge account; the payload is an [`AccountActivity`].
+    Account,
 }
 
 /// The payload of an event of kind `message`.
@@ -54,6 +60,72 @@ impl TeamName {
     pub fn is_valid(&self) -> bool {
         self.team.chars().count() <= MAX_IDENTITY_LENGTH && is_valid_identity_text(&self.team)
     }
+}
+
+/// The payload of an event of kind `name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonName {
+    pub name: String,
+}
+
+impl PersonName {
+    /// Same rule as [`TeamName`].
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.name.chars().count() <= MAX_IDENTITY_LENGTH && is_valid_identity_text(&self.name)
+    }
+}
+
+/// The payload of an event of kind `network_alert`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkAlert {
+    /// What was blocked or flagged, for example a host name. Never a URL with a query, cookie or token.
+    pub what: String,
+    /// The file name of the picture taken at the alert, uploaded as a `snapshot` recording like the
+    /// one of the `screenshot` command. Left out when no picture was taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshot: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum AccountActivityKind {
+    /// A login; `account` is the account name.
+    Login,
+    /// A login under another account than the one before it.
+    Switch,
+    ProblemOpened,
+    MessageOpened,
+    Submission,
+}
+
+/// Whether an activity belongs to the marked contest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ContestRelation {
+    Yes,
+    No,
+    /// The stick could not tell. The Hub decides, it does not read this as `no`.
+    #[default]
+    Unknown,
+}
+
+/// The payload of an event of kind `account`. Never a password, cookie or session id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountActivity {
+    pub kind: AccountActivityKind,
+    /// The judge, for example `vjudge` or `codeforces`.
+    pub platform: String,
+    /// The account name, when the stick saw it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// Problem or contest id, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    #[serde(default)]
+    pub contest_related: ContestRelation,
 }
 
 /// The `prev_hash` of the first event of a boot.
@@ -197,6 +269,37 @@ mod tests {
         let json = serde_json::to_value(&batch).expect("serializes");
         assert_eq!(json["kind"], "network");
         assert_eq!(serde_json::from_value::<Event>(json).expect("valid"), batch);
+    }
+
+    #[test]
+    fn alert_and_account_payloads_are_written_and_read_with_optional_parts() {
+        let alert = NetworkAlert {
+            what: "chat.example.org".into(),
+            screenshot: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&alert).expect("json"),
+            json!({ "what": "chat.example.org" })
+        );
+        let account: AccountActivity =
+            serde_json::from_value(json!({"kind": "switch", "platform": "vjudge"})).expect("json");
+        assert_eq!(account.kind, AccountActivityKind::Switch);
+        assert_eq!(account.contest_related, ContestRelation::Unknown);
+        assert_eq!(
+            serde_json::to_value(ContestRelation::No).expect("json"),
+            json!("no")
+        );
+        let name = |name: &str| PersonName { name: name.into() };
+        assert!(name("Ana Pop").is_valid());
+        assert!(!name(" ").is_valid());
+        assert!(!name(&"x".repeat(65)).is_valid());
+        for (kind, text) in [
+            (EventKind::Name, "name"),
+            (EventKind::NetworkAlert, "network_alert"),
+            (EventKind::Account, "account"),
+        ] {
+            assert_eq!(serde_json::to_value(kind).expect("json"), json!(text));
+        }
     }
 
     #[test]

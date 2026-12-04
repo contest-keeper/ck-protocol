@@ -15,6 +15,7 @@ pub mod contest;
 pub mod event;
 pub mod files;
 pub mod heartbeat;
+pub mod identity;
 pub mod ids;
 pub mod network;
 pub mod recording;
@@ -35,13 +36,15 @@ pub use command::{
 };
 pub use contest::{Contest, Platform};
 pub use event::{
-    ChainError, Event, EventKind, FIRST_PREV_HASH, StickMessage, TeamName, verify_chain,
+    AccountActivity, AccountActivityKind, ChainError, ContestRelation, Event, EventKind,
+    FIRST_PREV_HASH, NetworkAlert, PersonName, StickMessage, TeamName, verify_chain,
 };
 pub use files::{
     FileTarget, MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
     is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name, stored_name,
 };
 pub use heartbeat::{ConfigTrust, Heartbeat, RecorderState, RecorderStatus};
+pub use identity::IdentityRequired;
 pub use ids::{InvalidStickId, StickId, Token};
 pub use network::Network;
 pub use recording::{Recording, RecordingMode, UploadMode};

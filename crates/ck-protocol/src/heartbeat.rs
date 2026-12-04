@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::recording::RecordingMode;
 use crate::time::Timestamp;
@@ -63,6 +64,10 @@ pub struct Heartbeat {
     /// stick cannot take the command. The Hub re-sends the list when this differs from its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed_sites_sha256: Option<String>,
+    /// What the stick asks at startup, so the Hub can show it per stick. Left out by a stick that
+    /// cannot be told with `set_identity_required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity_required: Option<IdentityRequired>,
     /// Left out by a stick that predates the signature check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_trust: Option<ConfigTrust>,
@@ -93,6 +98,7 @@ mod tests {
             screenshot: false,
             recording_control: false,
             allowed_sites_sha256: None,
+            identity_required: None,
             config_trust: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
