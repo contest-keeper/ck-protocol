@@ -113,13 +113,17 @@ pub fn verify_chain(
     hash: impl Fn(&[u8]) -> String,
 ) -> Result<(), ChainError> {
     let mut expected_prev = previous_hash.to_owned();
-    for (expected_seq, (at, event)) in (start_seq..).zip(events.iter().enumerate()) {
+    // Counted up after each event only: `start_seq` may come from outside and be `u64::MAX`.
+    let mut next_seq = Some(start_seq);
+    for (at, event) in events.iter().enumerate() {
+        // No number follows `u64::MAX`, so whatever comes after it is out of order.
+        let expected_seq = next_seq.unwrap_or(u64::MAX);
         if let Some(first) = events.first()
             && (event.stick_id != first.stick_id || event.boot_id != first.boot_id)
         {
             return Err(ChainError::Mixed { at });
         }
-        if event.seq != expected_seq {
+        if next_seq.is_none() || event.seq != expected_seq {
             return Err(ChainError::Gap {
                 at,
                 found: event.seq,
@@ -130,6 +134,7 @@ pub fn verify_chain(
             return Err(ChainError::BrokenLink { at });
         }
         expected_prev = hash(&event.canonical_bytes());
+        next_seq = expected_seq.checked_add(1);
     }
     Ok(())
 }
@@ -259,6 +264,24 @@ mod tests {
 
         let before = hash(&events[1].canonical_bytes());
         assert_eq!(verify_chain(&events[2..], 3, &before, hash), Ok(()));
+    }
+
+    #[test]
+    fn the_last_sequence_number_does_not_overflow() {
+        assert_eq!(verify_chain(&[], u64::MAX, FIRST_PREV_HASH, hash), Ok(()));
+        let last = event(u64::MAX, FIRST_PREV_HASH, "ana");
+        let one = std::slice::from_ref(&last);
+        assert_eq!(verify_chain(one, u64::MAX, FIRST_PREV_HASH, hash), Ok(()));
+        let mut after = last.clone();
+        after.prev_hash = hash(&last.canonical_bytes());
+        assert_eq!(
+            verify_chain(&[last, after], u64::MAX, FIRST_PREV_HASH, hash),
+            Err(ChainError::Gap {
+                at: 1,
+                found: u64::MAX,
+                expected: u64::MAX
+            })
+        );
     }
 
     #[test]
