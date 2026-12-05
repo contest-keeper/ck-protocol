@@ -79,6 +79,8 @@ pub enum Problem {
         "the Wi-Fi password must be {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} plain ASCII characters"
     )]
     WifiPasswordInvalid,
+    #[error("the stick cannot join Wi-Fi networks that use enterprise (802.1X) security")]
+    WifiSecurityUnsupported,
     #[error("the machine number must be 1 or more")]
     MachineNumberZero,
     #[error("the stick token is empty")]
@@ -169,6 +171,10 @@ impl Settings {
                 && !is_valid_password(password.expose())
             {
                 problems.push(Problem::WifiPasswordInvalid);
+            }
+            // The stick has no way to store 802.1X credentials, so it would never connect.
+            if wifi.security == Some(crate::wifi::WifiSecurity::WpaEnterprise) {
+                problems.push(Problem::WifiSecurityUnsupported);
             }
         }
 
@@ -455,6 +461,8 @@ mod tests {
                 s.wifi = Some(Wifi {
                     ssid: ssid.to_owned(),
                     password: password.map(WifiPassword::new),
+                    security: None,
+                    hidden: false,
                 });
             })
         };
@@ -464,6 +472,15 @@ mod tests {
         assert_eq!(wifi("venue", Some("short")), [Problem::WifiPasswordInvalid]);
         let message = Problem::WifiPasswordInvalid.to_string();
         assert!(!message.contains("short"));
+        let enterprise = problems_with(|s| {
+            s.wifi = Some(Wifi {
+                ssid: "corp".to_owned(),
+                password: None,
+                security: Some(crate::wifi::WifiSecurity::WpaEnterprise),
+                hidden: false,
+            });
+        });
+        assert_eq!(enterprise, [Problem::WifiSecurityUnsupported]);
     }
 
     #[test]
