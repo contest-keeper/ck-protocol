@@ -101,6 +101,9 @@ Hub sends one command per stick.
   Hub can show a stick's real list; left out when unknown or too long) and `replaced_sha256`
   (`allowed_sites_sha256()` of the replacement in force; left out while there is none, 64 zeros while a
   saved one is not applied). Send either command only to a stick that reports `firewall`.
+- **Limit.** The settings file takes some names `validate_allowed_site` refuses (a public suffix, an
+  IP address, a private name). `allowed` reports them, but no replacement can carry them: whoever edits
+  the list must be shown which line cannot be kept before saving, and saving drops it. Reset keeps it.
 - The stick's own traffic (Hub, uploads, clock, connectivity) does not go through the proxy, so a
   replacement cannot cut the stick off from the Hub.
 
