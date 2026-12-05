@@ -9,23 +9,23 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # Title edits get their own group so they cannot cancel a running build.
-  group: pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && 'edit' || 'build' }}
+  # Title-only edits get their own group so they cannot cancel a running build; a base-branch change still builds.
+  group: pr-${{ github.event.pull_request.number }}-${{ (github.event.action != 'edited' || github.event.changes.base) && 'build' || 'edit' }}
   cancel-in-progress: true
 
 jobs:
   title:
     uses: contest-keeper/.github/.github/workflows/pr-title.yml@main
   common:
-    if: github.event.action != 'edited'
+    if: ${{ github.event.action != 'edited' || github.event.changes.base }}
     uses: contest-keeper/.github/.github/workflows/common-ci.yml@main
   rust:
-    if: github.event.action != 'edited'
+    if: ${{ github.event.action != 'edited' || github.event.changes.base }}
     uses: contest-keeper/.github/.github/workflows/rust-ci.yml@main
     with:
       nextest: true
   test-windows:
-    if: github.event.action != 'edited'
+    if: ${{ github.event.action != 'edited' || github.event.changes.base }}
     runs-on: windows-latest
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
