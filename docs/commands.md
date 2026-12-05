@@ -20,6 +20,7 @@ normal event queue, so the Hub sees the outcome and stops re-sending that comman
 Command { id, stick_id, issued_at, expires_at, action }
 action = message { text } | lock_screen | unlock_screen | shutdown | screenshot
        | start_recording | stop_recording | set_allowed_sites { sites }
+       | replace_allowed_sites { sites } | reset_allowed_sites
        | set_identity_required { mode: none | name | team }
 SignedCommand { command, signature }
 ```
@@ -83,6 +84,28 @@ Hub sends one command per stick.
 - **Old sticks.** An agent that predates the action cannot parse it and drops the heartbeat reply it is
   in, so no other command in that reply runs either. That is why the Hub must not send it to a stick
   without `allowed_sites_sha256`.
+
+## Replacing the whole list (`replace_allowed_sites`, `reset_allowed_sites`)
+
+```
+{"type":"replace_allowed_sites","sites":["example.org","*.judge.example.org"]}
+{"type":"reset_allowed_sites"}
+```
+
+- `replace_allowed_sites` is **everything** the proxy allows, in place of the settings' / image's list
+  and the `set_allowed_sites` overlay. Same entry rules and limits. `[]` blocks every site.
+- The stick keeps it across boots until the next replace or `reset_allowed_sites`. A saved list it
+  cannot read blocks every site; it never falls back to the longer built-in list. A command that fails
+  leaves the previous list in force.
+- **Capability and drift.** Heartbeat `firewall`: `allowed` (everything the proxy allows now, so the
+  Hub can show a stick's real list; left out when unknown or too long) and `replaced_sha256`
+  (`allowed_sites_sha256()` of the replacement in force; left out while there is none, 64 zeros while a
+  saved one is not applied). Send either command only to a stick that reports `firewall`.
+- **Limit.** The settings file takes some names `validate_allowed_site` refuses (a public suffix, an
+  IP address, a private name). `allowed` reports them, but no replacement can carry them: whoever edits
+  the list must be shown which line cannot be kept before saving, and saving drops it. Reset keeps it.
+- The stick's own traffic (Hub, uploads, clock, connectivity) does not go through the proxy, so a
+  replacement cannot cut the stick off from the Hub.
 
 ## Not in scope
 

@@ -48,6 +48,17 @@ pub enum Action {
     SetAllowedSites {
         sites: Vec<String>,
     },
+    /// Replaces everything the stick's proxy allows with `sites`, the entries of the settings file
+    /// and of the image included. An empty list blocks every site. Wins over `set_allowed_sites`,
+    /// whose list is kept but unused, until the next `replace_allowed_sites` or
+    /// `reset_allowed_sites`. Every entry must pass [`validate_allowed_sites`]. Send it only to a
+    /// stick whose heartbeat has `firewall`.
+    ReplaceAllowedSites {
+        sites: Vec<String>,
+    },
+    /// Removes the list of `replace_allowed_sites`: the stick goes back to its own list (settings
+    /// or image) with the `set_allowed_sites` list on top. Same capability.
+    ResetAllowedSites,
     /// Change what the stick asks at startup, like lock and unlock. Takes effect at the next boot
     /// and is kept until the next `set_identity_required`. Send it only to a stick whose heartbeat
     /// has `identity_required`.
@@ -123,7 +134,10 @@ impl Command {
                 .all(|c| c.is_ascii_alphanumeric() || c == '-');
         let action_ok = match &self.action {
             Action::Message { text } => is_valid_message_text(text),
-            Action::SetAllowedSites { sites } => validate_allowed_sites(sites).is_ok(),
+            // A stick must never hand the proxy an entry the Hub would not have signed.
+            Action::SetAllowedSites { sites } | Action::ReplaceAllowedSites { sites } => {
+                validate_allowed_sites(sites).is_ok()
+            }
             _ => true,
         };
         id_ok && action_ok
@@ -246,6 +260,31 @@ mod tests {
         // Only the three modes exist: "both" must not parse.
         let both = serde_json::json!({"type": "set_identity_required", "mode": "both"});
         assert!(serde_json::from_value::<Action>(both).is_err());
+    }
+
+    #[test]
+    fn a_replacing_list_is_written_checked_and_distinct_from_the_added_one() {
+        let json = serde_json::json!({"type": "replace_allowed_sites", "sites": ["a.org"]});
+        let action: Action = serde_json::from_value(json.clone()).expect("action");
+        assert_eq!(serde_json::to_value(&action).expect("json"), json);
+        assert_eq!(
+            serde_json::to_value(Action::ResetAllowedSites).expect("json"),
+            serde_json::json!({"type": "reset_allowed_sites"})
+        );
+        // A replacement without a list must not read as "block nothing" or as a reset.
+        let bare = serde_json::json!({"type": "replace_allowed_sites"});
+        assert!(serde_json::from_value::<Action>(bare).is_err());
+        let check = |sites: &[&str]| {
+            command(Action::ReplaceAllowedSites {
+                sites: sites.iter().map(|s| (*s).to_owned()).collect(),
+            })
+            .check(&stick(), at("2026-11-18T10:01:00Z"))
+        };
+        assert_eq!(check(&[]), Ok(()));
+        assert_eq!(check(&["a.org", "*.b.org"]), Ok(()));
+        for bad in [&["*.com"][..], &["a.org", "a.org"], &["a.org\n.com"]] {
+            assert_eq!(check(bad), Err(Refusal::Malformed), "{bad:?}");
+        }
     }
 
     #[test]

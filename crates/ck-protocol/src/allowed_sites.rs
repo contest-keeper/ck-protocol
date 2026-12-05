@@ -1,10 +1,10 @@
-//! The organiser's list of extra allowed websites, set from the Hub with the `set_allowed_sites`
-//! command (see `docs/commands.md`).
+//! The organiser's lists of allowed websites, set from the Hub with the `set_allowed_sites` and
+//! `replace_allowed_sites` commands (see `docs/commands.md`).
 //!
 //! The Hub checks every entry before it signs a command and the agent checks it again before it
 //! touches the proxy, with the functions in this module, so both sides agree on what is allowed.
-//! The list is an overlay: it is added to the list from the settings file and never removes
-//! an entry of that list.
+//! The `set_allowed_sites` list is an overlay: it is added to the list from the settings file and
+//! never removes an entry of that list. The `replace_allowed_sites` list takes the place of both.
 
 use std::fmt::Write as _;
 
@@ -195,6 +195,16 @@ pub fn to_proxy_domain(site: &str) -> String {
     }
 }
 
+/// The reverse of [`to_proxy_domain`]: `.example.org` becomes `*.example.org`. For showing what a
+/// proxy list holds; the result may be an entry [`validate_allowed_site`] refuses.
+#[must_use]
+pub fn from_proxy_domain(domain: &str) -> String {
+    match domain.strip_prefix('.') {
+        Some(rest) => format!("*.{rest}"),
+        None => domain.to_owned(),
+    }
+}
+
 /// SHA-256 as 64 lowercase hex digits over the list in canonical form: the entries sorted by byte
 /// order, joined with a single `\n`, no trailing newline. The empty list hashes the empty text. The
 /// agent reports it in the heartbeat as `allowed_sites_sha256` and the Hub compares it with its own.
@@ -217,6 +227,13 @@ mod tests {
 
     fn list(sites: &[&str]) -> Vec<String> {
         sites.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_proxy_domain_reads_back_as_the_entry_it_came_from() {
+        for site in ["example.org", "*.example.org"] {
+            assert_eq!(from_proxy_domain(&to_proxy_domain(site)), site);
+        }
     }
 
     #[test]
