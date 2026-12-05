@@ -16,7 +16,7 @@ jobs:
   common:
     uses: contest-keeper/.github/.github/workflows/common-ci.yml@main
   rust:
-    uses: contest-keeper/.github/.github/workflows/rust-ci.yml@main
+    uses: contest-keeper/.github/.github/workflows/rust-ci.yml@ci/fast-deny
     with:
       nextest: true
   test-windows:
