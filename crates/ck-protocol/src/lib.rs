@@ -54,7 +54,7 @@ pub use settings::{
     InvalidEnrolmentCode, LEGACY_SCHEMA, SCHEMA, Settings, StickConfig,
 };
 pub use validation::Problem;
-pub use wifi::{Wifi, WifiPassword};
+pub use wifi::{Wifi, WifiPassword, WifiSecurity};
 
 pub const STICK_HEADER: &str = "X-CK-Stick";
 pub const SIGNATURE_HEADER: &str = "X-CK-Signature";
