@@ -9,7 +9,8 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}
+  # Title edits get their own group so they cannot cancel a running build.
+  group: pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && 'edit' || 'build' }}
   cancel-in-progress: true
 
 jobs:
