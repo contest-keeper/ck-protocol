@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/contest-keeper/ck-protocol/compare/v0.8.0...v0.9.0) (2026-12-05)
+
+
+### Features
+
+* add identity_required setting, network alert and account events ([#82](https://github.com/contest-keeper/ck-protocol/issues/82)) ([9638b76](https://github.com/contest-keeper/ck-protocol/commit/9638b7655977d2648e5b24025b501a553544849b))
+* add replace and reset commands for the whole allowlist ([#84](https://github.com/contest-keeper/ck-protocol/issues/84)) ([bdf5fc5](https://github.com/contest-keeper/ck-protocol/commit/bdf5fc5aa11a0a674189734aa54bbc0e94f21141))
+
 ## [0.8.0](https://github.com/contest-keeper/ck-protocol/compare/v0.7.2...v0.8.0) (2026-12-04)
 
 
