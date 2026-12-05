@@ -33,6 +33,21 @@ pub enum ConfigTrust {
     Unchecked,
 }
 
+/// What the stick's proxy allows. Sent by a stick that understands `replace_allowed_sites`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Firewall {
+    /// Everything the proxy allows now, built-in entries included, in the syntax of
+    /// [`validate_allowed_site`](crate::validate_allowed_site). A built-in entry may be one that
+    /// function refuses. Left out when the stick cannot read its list or it is too long to send.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<Vec<String>>,
+    /// [`allowed_sites_sha256`](crate::allowed_sites_sha256) of the `replace_allowed_sites` list
+    /// in force; left out while the stick's own list is. A hash of no list (64 zeros) while a
+    /// saved replacement is not what the proxy holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_sha256: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Heartbeat {
     pub stick_id: StickId,
@@ -64,6 +79,9 @@ pub struct Heartbeat {
     /// stick cannot take the command. The Hub re-sends the list when this differs from its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed_sites_sha256: Option<String>,
+    /// Left out by a stick that cannot take `replace_allowed_sites`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firewall: Option<Firewall>,
     /// What the stick asks at startup, so the Hub can show it per stick. Left out by a stick that
     /// cannot be told with `set_identity_required`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -98,6 +116,7 @@ mod tests {
             screenshot: false,
             recording_control: false,
             allowed_sites_sha256: None,
+            firewall: None,
             identity_required: None,
             config_trust: None,
         };
@@ -167,6 +186,21 @@ mod tests {
             json["allowed_sites_sha256"],
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
+        assert_eq!(
+            serde_json::from_value::<Heartbeat>(json).expect("valid"),
+            parsed
+        );
+    }
+
+    #[test]
+    fn the_firewall_is_reported_only_by_sticks_that_can_replace_it() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert_eq!(parsed.firewall, None);
+        parsed.firewall = Some(Firewall::default());
+        let json = serde_json::to_value(&parsed).expect("json");
+        // The empty report is still there: it is what says "send me the command".
+        assert_eq!(json["firewall"], serde_json::json!({}));
         assert_eq!(
             serde_json::from_value::<Heartbeat>(json).expect("valid"),
             parsed
