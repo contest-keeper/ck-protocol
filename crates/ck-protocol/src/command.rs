@@ -9,6 +9,7 @@ use crate::allowed_sites::validate_allowed_sites;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::time::Timestamp;
+use crate::validation::has_direction_control;
 
 /// A command may be valid for at most this long.
 pub const MAX_LIFETIME_S: i64 = 3600;
@@ -81,6 +82,7 @@ pub fn is_valid_message_text(text: &str) -> bool {
     // A control character could drive a terminal or hide text in whatever shows the message.
     (1..=MAX_MESSAGE_LENGTH).contains(&text.chars().count())
         && !text.chars().any(|c| c.is_control() && c != '\n')
+        && !has_direction_control(text)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +100,12 @@ impl Command {
     #[must_use]
     pub fn canonical_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("a command always serializes")
+    }
+
+    /// [`Self::canonical_bytes`] behind [`COMMAND_SIGNATURE_DOMAIN`]: what the tagged signature covers.
+    #[must_use]
+    pub fn tagged_bytes(&self) -> Vec<u8> {
+        [COMMAND_SIGNATURE_DOMAIN, &self.canonical_bytes()].concat()
     }
 
     /// Everything that can be checked without the secret. `now` is the stick's clock.
@@ -154,9 +162,22 @@ impl Command {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignedCommand {
     pub command: Command,
-    /// Lowercase hex HMAC-SHA256 of `command.canonical_bytes()`.
+    /// Lowercase hex HMAC-SHA256 of `command.canonical_bytes()`. The only signature a stick built
+    /// before `tagged_signature` checks, so it stays until every stick has the new check. A Hub that
+    /// has dropped it leaves it out (read as empty), and then only a valid `tagged_signature` lets
+    /// the command pass.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub signature: String,
+    /// Lowercase hex HMAC-SHA256 of [`COMMAND_SIGNATURE_DOMAIN`] followed by
+    /// `command.canonical_bytes()`. A signature made for a command cannot be taken for the
+    /// signature of a heartbeat, an event or an upload, whose bytes are signed with the same key.
+    /// When it is present it is the one that is checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tagged_signature: Option<String>,
 }
+
+/// What is signed in front of a command's bytes in [`SignedCommand::tagged_signature`].
+pub const COMMAND_SIGNATURE_DOMAIN: &[u8] = b"ck-command-v1\n";
 
 /// Why a stick did not run a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -428,11 +449,56 @@ mod tests {
         let known = SignedCommand {
             command: command(Action::LockScreen),
             signature: "00".to_owned(),
+            tagged_signature: None,
         };
         let mut unknown = serde_json::to_value(&known).expect("json");
         unknown["command"]["action"]["type"] = "from_the_future".into();
         let reply = serde_json::json!({ "commands": [unknown, known] });
         assert!(serde_json::from_value::<HeartbeatReply>(reply).is_err());
+    }
+
+    /// Every body a stick signs with its token, and the command a Hub signs with the same token,
+    /// must be unreadable as each other's type, or a signature made for one could be replayed as
+    /// the other. Nothing in the signed bytes says which message it is, so this shape check is
+    /// what keeps them apart for the legacy signature; the tag does it for the new one.
+    #[test]
+    fn a_command_and_the_bodies_a_stick_signs_cannot_be_read_as_each_other() {
+        let heartbeat = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let event = r#"{"stick_id":"03c9f556","boot_id":"b","seq":1,"prev_hash":"","sent_at":"2026-11-10T09:30:00Z","kind":"login","payload":{}}"#;
+        let command = String::from_utf8(command(Action::Shutdown).canonical_bytes()).expect("text");
+        for (text, is_command) in [(heartbeat, false), (event, false), (command.as_str(), true)] {
+            assert_eq!(
+                serde_json::from_str::<Command>(text).is_ok(),
+                is_command,
+                "{text}"
+            );
+            assert_eq!(
+                serde_json::from_str::<crate::Heartbeat>(text).is_ok(),
+                text == heartbeat,
+                "{text}"
+            );
+            assert_eq!(
+                serde_json::from_str::<crate::Event>(text).is_ok(),
+                text == event,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reply_from_before_the_tagged_signature_still_reads() {
+        let old = r#"{"commands":[{"command":{"id":"c-1","stick_id":"03c9f556","issued_at":"2026-11-18T10:00:00Z","expires_at":"2026-11-18T10:05:00Z","action":{"type":"shutdown"}},"signature":"00"}]}"#;
+        let reply: HeartbeatReply = serde_json::from_str(old).expect("old reply");
+        assert_eq!(reply.commands[0].tagged_signature, None);
+        assert_eq!(serde_json::to_string(&reply).expect("json"), old);
+    }
+
+    #[test]
+    fn a_command_without_the_plain_signature_reads_and_only_the_tag_can_vouch_for_it() {
+        let text = r#"{"command":{"id":"c-1","stick_id":"03c9f556","issued_at":"2026-11-18T10:00:00Z","expires_at":"2026-11-18T10:05:00Z","action":{"type":"shutdown"}},"tagged_signature":"00"}"#;
+        let signed: SignedCommand = serde_json::from_str(text).expect("tag only");
+        assert_eq!(signed.signature, "");
+        assert_eq!(serde_json::to_string(&signed).expect("json"), text);
     }
 
     #[test]
