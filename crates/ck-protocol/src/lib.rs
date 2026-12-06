@@ -32,7 +32,8 @@ pub use allowed_sites::{
 pub use api::Api;
 pub use branding::{Bookmark, Branding, render_computer_name};
 pub use command::{
-    AckResult, Action, Command, CommandAck, HeartbeatReply, Refusal, SignedCommand, screenshot_file,
+    AckResult, Action, COMMAND_SIGNATURE_DOMAIN, Command, CommandAck, HeartbeatReply, Refusal,
+    SignedCommand, screenshot_file,
 };
 pub use contest::{Contest, Platform};
 pub use event::{

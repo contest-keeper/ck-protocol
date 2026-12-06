@@ -231,6 +231,15 @@ fn is_valid_password_hash(hash: &str) -> bool {
         && hash.chars().all(|c| c.is_ascii_graphic() && c != ':')
 }
 
+/// Text-direction overrides and isolates. They are format characters, not control characters, so
+/// `char::is_control` lets them through, and they can reorder what an organiser reads (`gpj.exe`).
+/// Checked on what a stick sends; not in `Settings::validate`, so a settings file that is already
+/// signed does not become unusable.
+pub(crate) fn has_direction_control(text: &str) -> bool {
+    text.chars()
+        .any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
 pub(crate) fn is_valid_identity_text(text: &str) -> bool {
     let length = text.trim().chars().count();
     (1..=MAX_IDENTITY_LENGTH).contains(&length) && !text.chars().any(char::is_control)

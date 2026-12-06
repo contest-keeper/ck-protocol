@@ -31,6 +31,16 @@ SignedCommand { command, signature }
 - `message.text`: 1 to 500 characters, shown as a desktop notification.
 - `signature`: HMAC-SHA256 of `Command::canonical_bytes()` (the compact JSON of `command`) with the
   stick's token, the same secret that signs events. Hex, lowercase.
+- `tagged_signature` (optional): the same HMAC over `"ck-command-v1\n"` followed by those bytes. The
+  Hub sends both; a stick that knows the tag checks it alone, an older one checks `signature`. The tag
+  keeps a signature made for a command from being taken for a signature of another message that uses
+  the same key (heartbeat, event, upload start), and the other way round. Until every Hub sends the
+  tag a command without it is still accepted (`verify_command`); `verify_command_tagged` refuses it
+  and is for the day the plain signature is dropped. A Hub that drops it leaves `signature` out of
+  the JSON (it reads as empty); a stick that knows the tag parses and checks it; a stick built before the tag
+  requires `signature` while reading, so it drops the whole reply (as for an unknown action). Leave `signature`
+  out only after every stick has the tag. Other messages are separated only by their
+  shape for now, see `docs/signatures.md`.
 
 ## What the agent checks, in order
 
@@ -62,7 +72,7 @@ Hub sends one command per stick.
   wildcard (`*.example.org`: the name and everything below it; the proxy form is `.example.org`, see
   `to_proxy_domain`). Refused: IP addresses (v4, v6, numeric forms), `localhost`, a name without a
   dot, a bare top-level domain, a wildcard over a public suffix (`*.com`, `*.co.uk`, `*.github.io`;
-  the list in `allowed_sites.rs` holds the common ones, not the whole public suffix list), private
+  checked against the Public Suffix List through the `psl` crate, private hosting suffixes included), private
   names (`.local`, `.localhost`, `.internal`, `.lan`, `.home`, `.corp`, `.intranet`, `.private`,
   `.invalid`, `.test`, `.arpa`, `.onion`), upper case, whitespace, ports, paths, schemes, `@`, `xn--`
   (punycode) labels, non-ASCII, empty labels (`a..b`, trailing dot), a last label that is not letters only (this also refuses numeric and hex IP forms like `127.0.0.0x1`), labels over 63 characters or
