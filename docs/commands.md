@@ -31,8 +31,7 @@ SignedCommand { command, signature }
 - `message.text`: 1 to 500 characters, shown as a desktop notification.
 - `signature`: HMAC-SHA256 of `Command::canonical_bytes()` (the compact JSON of `command`) with the
   stick's token, the same secret that signs events. Hex, lowercase.
-- `tagged_signature` (optional): the same HMAC over `"ck-command-v1
-"` followed by those bytes. The
+- `tagged_signature` (optional): the same HMAC over `"ck-command-v1\n"` followed by those bytes. The
   Hub sends both; a stick that knows the tag checks it alone, an older one checks `signature`. The tag
   keeps a signature made for a command from being taken for a signature of another message that uses
   the same key (heartbeat, event, upload start), and the other way round. Until every Hub sends the
