@@ -122,7 +122,14 @@ impl Command {
         if expires <= now {
             return Err(Refusal::Expired);
         }
-        if issued > now + time::Duration::seconds(CLOCK_SKEW_S) {
+        // A clock within five minutes of the last representable date would make a plain `+` panic.
+        let latest_issue = now
+            .checked_add(time::Duration::seconds(CLOCK_SKEW_S))
+            .unwrap_or(time::OffsetDateTime::new_utc(
+                time::Date::MAX,
+                time::Time::MAX,
+            ));
+        if issued > latest_issue {
             return Err(Refusal::NotYetValid);
         }
         if expires <= issued || expires - issued > time::Duration::seconds(MAX_LIFETIME_S) {
@@ -397,6 +404,21 @@ mod tests {
         assert_eq!(
             c.check(&stick(), at("2026-11-18T09:50:00Z")),
             Err(Refusal::NotYetValid)
+        );
+    }
+
+    #[test]
+    fn a_clock_at_the_end_of_the_calendar_refuses_instead_of_panicking() {
+        let c = command(Action::LockScreen);
+        let end = at("9999-12-31T23:59:59Z");
+        assert_eq!(c.check(&stick(), end), Err(Refusal::Expired));
+        let mut late = command(Action::LockScreen);
+        late.issued_at = at("9999-12-31T23:59:00Z");
+        late.expires_at = at("9999-12-31T23:59:58Z");
+        assert_eq!(late.check(&stick(), at("9999-12-31T23:58:00Z")), Ok(()));
+        assert_eq!(
+            late.check(&stick(), at("9999-12-31T23:59:59Z")),
+            Err(Refusal::Expired)
         );
     }
 
