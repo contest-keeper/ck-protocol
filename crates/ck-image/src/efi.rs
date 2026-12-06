@@ -9,6 +9,11 @@ use crate::dot_entries;
 use crate::error::Error;
 use crate::gpt::{Partition, find_config, find_efi, read_partitions};
 
+/// Maximum size of a file read from the `CKCONFIG` partition.
+const MAX_CONFIG_FILE_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum size of a file read from the EFI partition.
+const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
+
 type EfiVolume = FileSystem<BufStream<StreamSlice<File>>>;
 
 /// Which partition a read or write goes to.
@@ -52,14 +57,11 @@ pub fn write_config_file(image: &Path, name: &str, content: &[u8]) -> Result<(),
 pub fn read_config_file(image: &Path, name: &str) -> Result<Vec<u8>, Error> {
     check_plain_name(name)?;
     let volume = open_volume(image, false, Target::Config)?;
-    let mut file = volume
+    let file = volume
         .root_dir()
         .open_file(name)
         .map_err(|e| missing_or_fat(e, name))?;
-    let mut content = Vec::new();
-    file.read_to_end(&mut content)
-        .map_err(|source| Error::io(format!("reading {name}"), source))?;
-    Ok(content)
+    read_bounded(file, name, MAX_CONFIG_FILE_BYTES)
 }
 
 fn check_plain_name(name: &str) -> Result<(), Error> {
@@ -111,12 +113,24 @@ pub fn read_file(image: &Path, path: &str) -> Result<Vec<u8>, Error> {
     for part in folders {
         folder = folder.open_dir(part).map_err(|e| missing_or_fat(e, path))?;
     }
-    let mut file = folder
+    let file = folder
         .open_file(name)
         .map_err(|e| missing_or_fat(e, path))?;
+    read_bounded(file, path, MAX_FILE_BYTES)
+}
+
+fn read_bounded(file: impl Read, path: &str, limit: usize) -> Result<Vec<u8>, Error> {
     let mut content = Vec::new();
-    file.read_to_end(&mut content)
+    let max_read = u64::try_from(limit).map_or(u64::MAX, |n| n.saturating_add(1));
+    file.take(max_read)
+        .read_to_end(&mut content)
         .map_err(|source| Error::io(format!("reading {path}"), source))?;
+    if content.len() > limit {
+        return Err(Error::FileTooLarge {
+            path: path.to_owned(),
+            limit,
+        });
+    }
     Ok(content)
 }
 
@@ -164,4 +178,25 @@ fn missing_or_fat(error: std::io::Error, path: &str) -> Error {
 
 fn fat(error: impl std::fmt::Debug) -> Error {
     Error::Fat(format!("{error:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+
+    #[test]
+    fn read_bounded_accepts_up_to_limit_and_rejects_oversized() {
+        let exact = vec![0xAA_u8; 64];
+        let read = read_bounded(Cursor::new(&exact), "exact.bin", 64).expect("exact limit fits");
+        assert_eq!(read, exact);
+
+        let over = vec![0xBB_u8; 65];
+        let err = read_bounded(Cursor::new(&over), "over.bin", 64).expect_err("over limit fails");
+        assert!(
+            matches!(err, Error::FileTooLarge { ref path, limit } if path == "over.bin" && limit == 64),
+            "unexpected error: {err:?}"
+        );
+    }
 }
