@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::command::is_valid_message_text;
+use crate::heartbeat::EventHead;
 use crate::ids::StickId;
 use crate::time::Timestamp;
 use crate::validation::{MAX_IDENTITY_LENGTH, is_valid_identity_text};
@@ -154,6 +155,17 @@ impl Event {
     #[must_use]
     pub fn canonical_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("an event always serializes")
+    }
+}
+
+impl Event {
+    /// What a heartbeat reports as the end of the chain when this is the last event of the boot.
+    #[must_use]
+    pub fn head(&self, hash: impl Fn(&[u8]) -> String) -> EventHead {
+        EventHead {
+            seq: self.seq,
+            hash: hash(&self.canonical_bytes()),
+        }
     }
 }
 
@@ -385,6 +397,16 @@ mod tests {
                 expected: u64::MAX
             })
         );
+    }
+
+    /// The head a heartbeat reports is what the next event carries as `prev_hash`, so the Hub can
+    /// compare the two without any new rule.
+    #[test]
+    fn the_head_of_the_chain_is_the_prev_hash_of_the_next_event() {
+        let events = chain(3);
+        let head = events[1].head(hash);
+        assert_eq!(head.seq, 2);
+        assert_eq!(head.hash, events[2].prev_hash);
     }
 
     #[test]
