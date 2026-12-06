@@ -121,6 +121,8 @@ pub fn read_file(image: &Path, path: &str) -> Result<Vec<u8>, Error> {
 
 fn read_bounded(file: impl Read, path: &str, limit: usize) -> Result<Vec<u8>, Error> {
     let mut content = Vec::new();
+    // Cap reads so forged FAT sizes or looping cluster chains cannot allocate unbounded memory;
+    // reading one extra byte distinguishes an oversized file from one that fits exactly.
     let max_read = u64::try_from(limit).map_or(u64::MAX, |n| n.saturating_add(1));
     file.take(max_read)
         .read_to_end(&mut content)
