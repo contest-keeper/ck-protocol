@@ -13,10 +13,12 @@ path and headers are not signed; the stick id header only chooses the key.
 
 ## What keeps two messages apart
 
-Heartbeat, event and upload start have no tag. They are kept apart by their required fields (a body
-that is one is not readable as another; `command.rs` has a test), and the upload texts are not JSON.
-That is a convention, not a rule the format enforces: a future endpoint that parses a body whose fields
-all have defaults (`Settings` is one) would accept the signed bytes of any other message.
+Heartbeat, event and upload start have no tag. The bodies the current serializers write have different
+shapes, and the Hub's endpoints parse them into types with different required fields; `command.rs` has a
+test over three sample bodies, nothing more. The structs ignore unknown JSON fields, so a hand-made body
+could satisfy two types at once. That is a convention, not a rule the format enforces: a future endpoint
+that parses a body whose fields all have defaults (`Settings` is one) would accept the signed bytes of
+any other message. The upload texts are not JSON.
 
 Commands have a tag since this change. The decision for the rest is open and is not made here:
 sign `"ck-<message>-v1\n"` + body for heartbeat, event and upload start, announced by a request header

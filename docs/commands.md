@@ -36,7 +36,9 @@ SignedCommand { command, signature }
   keeps a signature made for a command from being taken for a signature of another message that uses
   the same key (heartbeat, event, upload start), and the other way round. Until every Hub sends the
   tag a command without it is still accepted (`verify_command`); `verify_command_tagged` refuses it
-  and is for the day the plain signature is dropped. Other messages are separated only by their
+  and is for the day the plain signature is dropped. A Hub that drops it leaves `signature` out of
+  the JSON (it reads as empty); a stick that checks only the tag still parses such a command, and one
+  that checks only the plain signature rejects it as `bad_signature`. Other messages are separated only by their
   shape for now, see `docs/signatures.md`.
 
 ## What the agent checks, in order

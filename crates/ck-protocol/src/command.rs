@@ -156,7 +156,10 @@ impl Command {
 pub struct SignedCommand {
     pub command: Command,
     /// Lowercase hex HMAC-SHA256 of `command.canonical_bytes()`. The only signature a stick built
-    /// before `tagged_signature` checks, so it stays until every stick has the new check.
+    /// before `tagged_signature` checks, so it stays until every stick has the new check. A Hub that
+    /// has dropped it leaves it out (read as empty), and then only a valid `tagged_signature` lets
+    /// the command pass.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub signature: String,
     /// Lowercase hex HMAC-SHA256 of [`COMMAND_SIGNATURE_DOMAIN`] followed by
     /// `command.canonical_bytes()`. A signature made for a command cannot be taken for the
@@ -466,6 +469,14 @@ mod tests {
         let reply: HeartbeatReply = serde_json::from_str(old).expect("old reply");
         assert_eq!(reply.commands[0].tagged_signature, None);
         assert_eq!(serde_json::to_string(&reply).expect("json"), old);
+    }
+
+    #[test]
+    fn a_command_without_the_plain_signature_reads_and_only_the_tag_can_vouch_for_it() {
+        let text = r#"{"command":{"id":"c-1","stick_id":"03c9f556","issued_at":"2026-11-18T10:00:00Z","expires_at":"2026-11-18T10:05:00Z","action":{"type":"shutdown"}},"tagged_signature":"00"}"#;
+        let signed: SignedCommand = serde_json::from_str(text).expect("tag only");
+        assert_eq!(signed.signature, "");
+        assert_eq!(serde_json::to_string(&signed).expect("json"), text);
     }
 
     #[test]
