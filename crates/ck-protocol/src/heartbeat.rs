@@ -23,6 +23,7 @@ pub struct RecorderStatus {
 /// What a stick made of its settings file at the last boot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum ConfigTrust {
     /// The file carries the Hub's signature and the stick applied it.
     Verified,
@@ -31,6 +32,14 @@ pub enum ConfigTrust {
     Rejected,
     /// The image carries no key to check with, so the file was applied as it was.
     Unchecked,
+    /// The settings file (or its partition) was not there at the last boot, so nothing was applied
+    /// from it. The stick goes on with the settings it applied before. A deleted file is a way to
+    /// skip the boot-time steps, so the Hub must not read this as `verified`. A Hub built before
+    /// this variant refuses the heartbeat; update the Hub first.
+    Missing,
+    /// A value a newer stick sends that this program does not know. Never written by this crate.
+    #[serde(other)]
+    Unknown,
 }
 
 /// What the stick's proxy allows. Sent by a stick that understands `replace_allowed_sites`.
@@ -147,6 +156,23 @@ mod tests {
                 .expect("json")
                 .contains(r#""config_trust":"rejected""#)
         );
+    }
+
+    /// A deleted settings file must not read as `verified`, and a state this program does not know
+    /// must not make the whole heartbeat unreadable.
+    #[test]
+    fn a_missing_settings_file_is_reported_and_a_future_state_is_not_fatal() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let with = |state: &str| old.replace("}}", &format!(r#"}},"config_trust":"{state}"}}"#));
+        let missing: Heartbeat = serde_json::from_str(&with("missing")).expect("missing");
+        assert_eq!(missing.config_trust, Some(ConfigTrust::Missing));
+        assert!(
+            serde_json::to_string(&missing)
+                .expect("json")
+                .contains(r#""config_trust":"missing""#)
+        );
+        let future: Heartbeat = serde_json::from_str(&with("from_the_future")).expect("future");
+        assert_eq!(future.config_trust, Some(ConfigTrust::Unknown));
     }
 
     #[test]
