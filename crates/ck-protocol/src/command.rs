@@ -9,6 +9,7 @@ use crate::allowed_sites::validate_allowed_sites;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::time::Timestamp;
+use crate::validation::has_direction_control;
 
 /// A command may be valid for at most this long.
 pub const MAX_LIFETIME_S: i64 = 3600;
@@ -81,6 +82,7 @@ pub fn is_valid_message_text(text: &str) -> bool {
     // A control character could drive a terminal or hide text in whatever shows the message.
     (1..=MAX_MESSAGE_LENGTH).contains(&text.chars().count())
         && !text.chars().any(|c| c.is_control() && c != '\n')
+        && !has_direction_control(text)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
