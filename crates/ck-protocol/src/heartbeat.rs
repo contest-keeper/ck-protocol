@@ -57,6 +57,17 @@ pub struct Firewall {
     pub replaced_sha256: Option<String>,
 }
 
+/// The end of this boot's event chain as the stick knows it: the last event it made (sent or still
+/// queued) and its hash, the same value the next event carries as `prev_hash`. With it the Hub can
+/// tell that events were made and never arrived, which a chain alone shows only when a later event
+/// comes in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventHead {
+    pub seq: u64,
+    /// SHA-256 of the event's `canonical_bytes`, lowercase hex.
+    pub hash: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Heartbeat {
     pub stick_id: StickId,
@@ -95,6 +106,10 @@ pub struct Heartbeat {
     /// cannot be told with `set_identity_required`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity_required: Option<IdentityRequired>,
+    /// Left out by a stick that does not report where its event chain ends, and while this boot has
+    /// made no event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_head: Option<EventHead>,
     /// Left out by a stick that predates the signature check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_trust: Option<ConfigTrust>,
@@ -127,6 +142,10 @@ mod tests {
             allowed_sites_sha256: None,
             firewall: None,
             identity_required: None,
+            event_head: Some(EventHead {
+                seq: 2,
+                hash: "ab".repeat(32),
+            }),
             config_trust: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
@@ -173,6 +192,24 @@ mod tests {
         );
         let future: Heartbeat = serde_json::from_str(&with("from_the_future")).expect("future");
         assert_eq!(future.config_trust, Some(ConfigTrust::Unknown));
+    }
+
+    #[test]
+    fn the_end_of_the_event_chain_is_reported_only_by_sticks_that_know_it() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert_eq!(parsed.event_head, None);
+        assert_eq!(serde_json::to_string(&parsed).expect("json"), old);
+        parsed.event_head = Some(EventHead {
+            seq: 7,
+            hash: "0".repeat(64),
+        });
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(json["event_head"]["seq"], 7);
+        assert_eq!(
+            serde_json::from_value::<Heartbeat>(json).expect("valid"),
+            parsed
+        );
     }
 
     #[test]
