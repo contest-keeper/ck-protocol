@@ -62,7 +62,7 @@ Hub sends one command per stick.
   wildcard (`*.example.org`: the name and everything below it; the proxy form is `.example.org`, see
   `to_proxy_domain`). Refused: IP addresses (v4, v6, numeric forms), `localhost`, a name without a
   dot, a bare top-level domain, a wildcard over a public suffix (`*.com`, `*.co.uk`, `*.github.io`;
-  the list in `allowed_sites.rs` holds the common ones, not the whole public suffix list), private
+  checked against the Public Suffix List through the `psl` crate, private hosting suffixes included), private
   names (`.local`, `.localhost`, `.internal`, `.lan`, `.home`, `.corp`, `.intranet`, `.private`,
   `.invalid`, `.test`, `.arpa`, `.onion`), upper case, whitespace, ports, paths, schemes, `@`, `xn--`
   (punycode) labels, non-ASCII, empty labels (`a..b`, trailing dot), a last label that is not letters only (this also refuses numeric and hex IP forms like `127.0.0.0x1`), labels over 63 characters or
