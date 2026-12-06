@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.0](https://github.com/contest-keeper/ck-protocol/compare/v0.8.0...v0.9.0) (2026-12-06)
+
+
+### Features
+
+* add a domain-tagged signature to signed commands ([#91](https://github.com/contest-keeper/ck-protocol/issues/91)) ([a0232c4](https://github.com/contest-keeper/ck-protocol/commit/a0232c4cedc13c51be7a1b2735577b8a315f4109))
+* add identity_required setting, network alert and account events ([#82](https://github.com/contest-keeper/ck-protocol/issues/82)) ([9638b76](https://github.com/contest-keeper/ck-protocol/commit/9638b7655977d2648e5b24025b501a553544849b))
+* add replace and reset commands for the whole allowlist ([#84](https://github.com/contest-keeper/ck-protocol/issues/84)) ([bdf5fc5](https://github.com/contest-keeper/ck-protocol/commit/bdf5fc5aa11a0a674189734aa54bbc0e94f21141))
+* add wifi security and hidden fields ([#85](https://github.com/contest-keeper/ck-protocol/issues/85)) ([3dcd9ed](https://github.com/contest-keeper/ck-protocol/commit/3dcd9ed90ca28c21f6779f26a5090db0f646f686))
+* let the heartbeat report where the event chain ends ([#92](https://github.com/contest-keeper/ck-protocol/issues/92)) ([6892051](https://github.com/contest-keeper/ck-protocol/commit/68920513adcb8148a23701ff9b4034169e893c49))
+* report a missing settings file in the config trust ([#89](https://github.com/contest-keeper/ck-protocol/issues/89)) ([1ccb123](https://github.com/contest-keeper/ck-protocol/commit/1ccb123f0c4b1a1254059b909bac6dfb20f270ce))
+
+
+### Bug Fixes
+
+* cap fat file reads in ck-image ([#96](https://github.com/contest-keeper/ck-protocol/issues/96)) ([60c09e6](https://github.com/contest-keeper/ck-protocol/commit/60c09e6058e8d6bbd606552d6f9a7abf1db1f00b))
+* do not panic in the command check near the end of the calendar ([#94](https://github.com/contest-keeper/ck-protocol/issues/94)) ([84fb9fd](https://github.com/contest-keeper/ck-protocol/commit/84fb9fd2eb65ae8e31963f8cd29e34097a77897d))
+* refuse text direction overrides in messages and names ([#90](https://github.com/contest-keeper/ck-protocol/issues/90)) ([1f729b9](https://github.com/contest-keeper/ck-protocol/commit/1f729b96a8e54b9db59e763bc846022eb19e180c))
+* use the public suffix list to refuse shared suffixes in allowed sites ([#88](https://github.com/contest-keeper/ck-protocol/issues/88)) ([3c3e191](https://github.com/contest-keeper/ck-protocol/commit/3c3e19112dbb30e012f2db534c6a3342f4d4c647))
+
 ## [0.8.0](https://github.com/contest-keeper/ck-protocol/compare/v0.7.2...v0.8.0) (2026-12-04)
 
 
