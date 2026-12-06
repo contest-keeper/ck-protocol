@@ -32,7 +32,8 @@ pub use allowed_sites::{
 pub use api::Api;
 pub use branding::{Bookmark, Branding, render_computer_name};
 pub use command::{
-    AckResult, Action, Command, CommandAck, HeartbeatReply, Refusal, SignedCommand, screenshot_file,
+    AckResult, Action, COMMAND_SIGNATURE_DOMAIN, Command, CommandAck, HeartbeatReply, Refusal,
+    SignedCommand, screenshot_file,
 };
 pub use contest::{Contest, Platform};
 pub use event::{
@@ -43,7 +44,7 @@ pub use files::{
     FileTarget, MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
     is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name, stored_name,
 };
-pub use heartbeat::{ConfigTrust, Firewall, Heartbeat, RecorderState, RecorderStatus};
+pub use heartbeat::{ConfigTrust, EventHead, Firewall, Heartbeat, RecorderState, RecorderStatus};
 pub use identity::IdentityRequired;
 pub use ids::{InvalidStickId, StickId, Token};
 pub use network::Network;

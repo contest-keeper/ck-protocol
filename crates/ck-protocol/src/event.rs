@@ -8,9 +8,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::command::is_valid_message_text;
+use crate::heartbeat::EventHead;
 use crate::ids::StickId;
 use crate::time::Timestamp;
-use crate::validation::{MAX_IDENTITY_LENGTH, is_valid_identity_text};
+use crate::validation::{MAX_IDENTITY_LENGTH, has_direction_control, is_valid_identity_text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -58,7 +59,9 @@ impl TeamName {
     /// The rule of the `team` setting, and no padding past its length.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        self.team.chars().count() <= MAX_IDENTITY_LENGTH && is_valid_identity_text(&self.team)
+        self.team.chars().count() <= MAX_IDENTITY_LENGTH
+            && is_valid_identity_text(&self.team)
+            && !has_direction_control(&self.team)
     }
 }
 
@@ -72,7 +75,9 @@ impl PersonName {
     /// Same rule as [`TeamName`].
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        self.name.chars().count() <= MAX_IDENTITY_LENGTH && is_valid_identity_text(&self.name)
+        self.name.chars().count() <= MAX_IDENTITY_LENGTH
+            && is_valid_identity_text(&self.name)
+            && !has_direction_control(&self.name)
     }
 }
 
@@ -154,6 +159,17 @@ impl Event {
     #[must_use]
     pub fn canonical_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("an event always serializes")
+    }
+}
+
+impl Event {
+    /// What a heartbeat reports as the end of the chain when this is the last event of the boot.
+    #[must_use]
+    pub fn head(&self, hash: impl Fn(&[u8]) -> String) -> EventHead {
+        EventHead {
+            seq: self.seq,
+            hash: hash(&self.canonical_bytes()),
+        }
     }
 }
 
@@ -316,7 +332,14 @@ mod tests {
         );
         let text = |text: &str| StickMessage { text: text.into() }.is_valid();
         assert!(message.is_valid() && text(&"x".repeat(500)));
-        for bad in ["", &"x".repeat(501), "a\rb", "\u{1b}"] {
+        for bad in [
+            "",
+            &"x".repeat(501),
+            "a\rb",
+            "\u{1b}",
+            "a\u{202e}fdp.exe",
+            "\u{2067}x",
+        ] {
             assert!(!text(bad), "{bad:?}");
         }
 
@@ -327,9 +350,13 @@ mod tests {
         );
         assert!(team(&"x".repeat(64)).is_valid());
         let padded = format!("a{}", " ".repeat(64));
-        for bad in ["", "   ", "a\nb", &"x".repeat(65), &padded] {
+        for bad in ["", "   ", "a\nb", &"x".repeat(65), &padded, "Team\u{202e}A"] {
             assert!(!team(bad).is_valid(), "{bad:?}");
         }
+        let name = PersonName {
+            name: "Ana\u{2066}".into(),
+        };
+        assert!(!name.is_valid());
     }
 
     /// An older Hub refuses a kind it does not know, and the stick then drops the event for good:
@@ -385,6 +412,16 @@ mod tests {
                 expected: u64::MAX
             })
         );
+    }
+
+    /// The head a heartbeat reports is what the next event carries as `prev_hash`, so the Hub can
+    /// compare the two without any new rule.
+    #[test]
+    fn the_head_of_the_chain_is_the_prev_hash_of_the_next_event() {
+        let events = chain(3);
+        let head = events[1].head(hash);
+        assert_eq!(head.seq, 2);
+        assert_eq!(head.hash, events[2].prev_hash);
     }
 
     #[test]
