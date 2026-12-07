@@ -11,6 +11,7 @@ pub mod allowed_sites;
 pub mod api;
 pub mod branding;
 pub mod command;
+pub mod connectivity;
 pub mod contest;
 pub mod event;
 pub mod files;
@@ -35,6 +36,7 @@ pub use command::{
     AckResult, Action, COMMAND_SIGNATURE_DOMAIN, Command, CommandAck, HeartbeatReply, Refusal,
     SignedCommand, screenshot_file,
 };
+pub use connectivity::{ActiveNetwork, BluetoothDevice, Connectivity, NetworkKind};
 pub use contest::{Contest, Platform};
 pub use event::{
     AccountActivity, AccountActivityKind, ChainError, ContestRelation, Event, EventKind,
