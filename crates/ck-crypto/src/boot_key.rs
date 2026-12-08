@@ -17,8 +17,21 @@ pub const OFFLINE_KEY_SALT: &[u8] = b"ck-offline-key-v1";
 const BOOT_NONCE_BYTES: usize = 32;
 
 /// The 32-byte key that signs everything one boot sends. Its `Debug` hides the value.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct BootKey([u8; 32]);
+
+/// Compares every byte, so the time taken does not reveal where two keys first differ.
+impl PartialEq for BootKey {
+    fn eq(&self, other: &Self) -> bool {
+        let mut difference = 0_u8;
+        for (x, y) in self.0.iter().zip(&other.0) {
+            difference |= x ^ y;
+        }
+        difference == 0
+    }
+}
+
+impl Eq for BootKey {}
 
 impl BootKey {
     #[must_use]
