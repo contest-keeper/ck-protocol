@@ -6,9 +6,9 @@ use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
     BootReport, CommandAck, EnrolmentCode, EnrolmentConfig, EvidenceRef, FallbackReport, Heartbeat,
     HeartbeatReply, MAX_ALLOWED_SITE_LENGTH, MAX_STICK_FILE_NAME_BYTES, PauseReport, QueueGap,
-    SelfTestReport, Settings, SignedCommand, StickId, StickMessage, TeamName, allowed_sites_sha256,
-    is_valid_stick_file_name, is_valid_stored_name, to_proxy_domain, validate_allowed_site,
-    validate_allowed_sites,
+    SelfTestReport, SessionReply, SessionRequest, Settings, SignedCommand, StickId, StickMessage,
+    TeamName, allowed_sites_sha256, is_valid_stick_file_name, is_valid_stored_name,
+    to_proxy_domain, validate_allowed_site, validate_allowed_sites,
 };
 use proptest::prelude::*;
 
@@ -77,6 +77,12 @@ proptest! {
         }
         if let Ok(gap) = serde_json::from_str::<QueueGap>(&text) {
             let _ = gap.is_valid();
+        }
+        if let Ok(request) = serde_json::from_str::<SessionRequest>(&text) {
+            let _ = request.is_valid();
+        }
+        if let Ok(reply) = serde_json::from_str::<SessionReply>(&text) {
+            let _ = reply.is_valid();
         }
     }
 
