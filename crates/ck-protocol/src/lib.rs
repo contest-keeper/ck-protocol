@@ -34,14 +34,17 @@ pub use allowed_sites::{
 pub use api::Api;
 pub use branding::{Bookmark, Branding, render_computer_name};
 pub use command::{
-    AckResult, Action, COMMAND_SIGNATURE_DOMAIN, Command, CommandAck, HeartbeatReply, Refusal,
-    SignedCommand, screenshot_file,
+    AckResult, Action, COMMAND_SIGNATURE_DOMAIN, Command, CommandAck, HeartbeatReply,
+    MAX_CONTEST_WINDOW_S, MAX_PAUSE_MINUTES, MAX_PAUSE_REASON_LENGTH, MAX_RESEND_SPAN, Refusal,
+    SignedCommand, is_valid_command_id, screenshot_file,
 };
 pub use connectivity::{ActiveNetwork, BluetoothDevice, Connectivity, NetworkKind};
 pub use contest::{Contest, Platform, contest_window_sha256};
 pub use event::{
-    AccountActivity, AccountActivityKind, ChainError, ContestRelation, Event, EventKind,
-    FIRST_PREV_HASH, NetworkAlert, PersonName, StickMessage, TeamName, verify_chain,
+    AccountActivity, AccountActivityKind, BootReport, ChainError, Check, ContestRelation, Event,
+    EventKind, EvidenceKind, EvidenceRef, FIRST_PREV_HASH, FallbackReason, FallbackReport,
+    FallbackState, GapCause, NetworkAlert, PauseReport, PauseState, PersonName, QueueGap,
+    SelfTestReport, SelfTestTrigger, StickMessage, TeamName, is_valid_boot_id, verify_chain,
 };
 pub use files::{
     FileTarget, MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
