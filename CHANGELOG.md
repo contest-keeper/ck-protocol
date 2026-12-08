@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/contest-keeper/ck-protocol/compare/v0.9.0...v0.10.0) (2026-12-08)
+
+
+### Features
+
+* add contest window, encryption, pins, fallback, privacy and docs settings ([#101](https://github.com/contest-keeper/ck-protocol/issues/101)) ([848e13c](https://github.com/contest-keeper/ck-protocol/commit/848e13c404479572a6fe7e4406359ed220033e02))
+* add resend, self-test, pause, window and note actions and their events ([#100](https://github.com/contest-keeper/ck-protocol/issues/100)) ([01c2092](https://github.com/contest-keeper/ck-protocol/commit/01c209279c53dc1a5bc5fa6bf5f1b80144169c1b))
+* add session rotation types, boot keys and tagged signing ([#102](https://github.com/contest-keeper/ck-protocol/issues/102)) ([62fa71e](https://github.com/contest-keeper/ck-protocol/commit/62fa71e3bc0cb388c9036aa6b88dcda27aedc826))
+* report capabilities, queue, protection and clock in the heartbeat ([#99](https://github.com/contest-keeper/ck-protocol/issues/99)) ([14f703d](https://github.com/contest-keeper/ck-protocol/commit/14f703d957332d95047aef17c171b79c662be38c))
+* report networks and bluetooth devices in the heartbeat ([#97](https://github.com/contest-keeper/ck-protocol/issues/97)) ([7f61696](https://github.com/contest-keeper/ck-protocol/commit/7f61696ce813a4643b2da92c837ef223c0fdb5db))
+
 ## [0.9.0](https://github.com/contest-keeper/ck-protocol/compare/v0.8.0...v0.9.0) (2026-12-06)
 
 
