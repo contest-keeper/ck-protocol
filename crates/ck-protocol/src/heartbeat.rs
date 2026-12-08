@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::connectivity::Connectivity;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::recording::RecordingMode;
@@ -113,6 +114,10 @@ pub struct Heartbeat {
     /// Left out by a stick that predates the signature check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_trust: Option<ConfigTrust>,
+    /// The stick's networks and Bluetooth devices, for the Hub to show. Left out by a stick that
+    /// does not report them. A Hub built before this field ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connectivity: Option<Connectivity>,
 }
 
 #[cfg(test)]
@@ -147,6 +152,7 @@ mod tests {
                 hash: "ab".repeat(32),
             }),
             config_trust: None,
+            connectivity: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
         assert_eq!(json["sent_at"], "2026-11-10T09:30:00Z");
@@ -264,6 +270,22 @@ mod tests {
         let json = serde_json::to_value(&parsed).expect("json");
         // The empty report is still there: it is what says "send me the command".
         assert_eq!(json["firewall"], serde_json::json!({}));
+        assert_eq!(
+            serde_json::from_value::<Heartbeat>(json).expect("valid"),
+            parsed
+        );
+    }
+
+    #[test]
+    fn connectivity_is_reported_only_by_sticks_that_know_it() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert_eq!(parsed.connectivity, None);
+        assert_eq!(serde_json::to_string(&parsed).expect("json"), old);
+        // An empty report still says "this stick reports": it has no network and no device.
+        parsed.connectivity = Some(Connectivity::default());
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(json["connectivity"], serde_json::json!({}));
         assert_eq!(
             serde_json::from_value::<Heartbeat>(json).expect("valid"),
             parsed
