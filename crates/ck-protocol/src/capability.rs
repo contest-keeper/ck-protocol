@@ -36,6 +36,8 @@ pub const MAX_CAPABILITY_LENGTH: usize = 32;
 /// know is still valid: a newer stick may send it.
 #[must_use]
 pub fn is_valid_capability(name: &str) -> bool {
+    // The Hub stores and shows these names: a long or garbled one must not reach its store or a
+    // terminal.
     (1..=MAX_CAPABILITY_LENGTH).contains(&name.len())
         && name
             .bytes()

@@ -71,31 +71,35 @@ pub struct EventHead {
     pub hash: String,
 }
 
-/// The stick's event queue and the disk that holds it.
+/// The stick's event queue and the disk that holds it. A count that is missing reads as 0, so a
+/// stick that cannot measure one does not make its whole heartbeat unreadable.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct QueueState {
     /// Events made and not yet accepted by the Hub.
     pub pending: u32,
     /// The lowest `seq` still waiting, this boot or an earlier one. Left out when none is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub oldest_pending_seq: Option<u64>,
     /// Free space, in MiB, of the filesystem that holds the queue and the recordings.
     pub disk_free_mb: u64,
     /// Recordings written and not yet uploaded.
     pub recordings_pending: u32,
     /// Set while the queue refuses new events because it is full: since when, by the stick's clock.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub full_since: Option<Timestamp>,
 }
 
 /// How the stick's firmware started it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum BootMode {
     Uefi,
     Bios,
-    /// A value a newer stick sends that this program does not know. Never written by this crate.
+    /// A value a newer stick sends that this program does not know, or none at all. Never written
+    /// by this crate.
+    #[default]
     #[serde(other)]
     Unknown,
 }
@@ -105,7 +109,11 @@ pub enum BootMode {
 /// This is the stick's own word. An OS that was changed can send any value here, so a report of
 /// full protection proves nothing on its own: the Hub weighs it together with what it sees itself
 /// (how the stick's secret is used, its fingerprint, its boots) and never trusts it alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// A field that is missing reads as "not protected" (`false`, `unknown`): the weaker claim, and the
+/// heartbeat stays readable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Protection {
     /// The firmware's `SecureBoot` EFI variable is 1.
     pub secure_boot: bool,
@@ -387,6 +395,7 @@ mod tests {
         let parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
         assert_eq!(serde_json::to_string(&parsed).expect("json"), old);
     }
+
     const OLD: &str = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
 
     #[test]
@@ -459,6 +468,34 @@ mod tests {
             Some(BootMode::Unknown)
         );
         assert!(parsed.reports_within_limits());
+    }
+
+    #[test]
+    fn a_partial_queue_or_protection_report_reads_as_the_weaker_claim() {
+        let new = OLD.replace(
+            "}}",
+            r#"},"queue":{"pending":2},"protection":{"verity":true}}"#,
+        );
+        let parsed: Heartbeat = serde_json::from_str(&new).expect("partial reports");
+        assert_eq!(
+            parsed.queue,
+            Some(QueueState {
+                pending: 2,
+                ..QueueState::default()
+            })
+        );
+        assert_eq!(
+            parsed.protection,
+            Some(Protection {
+                verity: true,
+                ..Protection::default()
+            })
+        );
+        assert_eq!(
+            Protection::default().boot_mode,
+            BootMode::Unknown,
+            "a missing mode is not uefi"
+        );
     }
 
     /// A stick reports what it likes; the Hub must not act on an unbounded or garbled list.
