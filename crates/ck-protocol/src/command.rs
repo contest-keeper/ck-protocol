@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::allowed_sites::validate_allowed_sites;
 use crate::capability;
+use crate::contest::ContestWindow;
 use crate::event::is_valid_boot_id;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
@@ -242,10 +243,11 @@ impl Command {
                     })
             }
             // The window starts the recorder and closes the fallback: it must be a real window.
-            Action::SetContestWindow { start, end } => {
-                let length = end.as_offset_date_time() - start.as_offset_date_time();
-                end > start && length <= time::Duration::seconds(MAX_CONTEST_WINDOW_S)
+            Action::SetContestWindow { start, end } => ContestWindow {
+                start: *start,
+                end: *end,
             }
+            .is_valid(),
             // A stick must never hand the proxy an entry the Hub would not have signed.
             Action::SetAllowedSites { sites } | Action::ReplaceAllowedSites { sites } => {
                 validate_allowed_sites(sites).is_ok()

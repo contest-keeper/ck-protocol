@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::command::MAX_CONTEST_WINDOW_S;
 use crate::time::{LocalDateTime, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -26,6 +27,32 @@ pub struct Contest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<LocalDateTime>,
     pub practice: bool,
+}
+
+/// The contest's start and end in UTC: the window that drives the recorder, the self-test before
+/// the contest, the fallback and the alerts. Unlike [`Contest::start`] and [`Contest::end`], which
+/// are local times kept for display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContestWindow {
+    pub start: Timestamp,
+    pub end: Timestamp,
+}
+
+impl ContestWindow {
+    /// Ends after it starts and lasts at most [`MAX_CONTEST_WINDOW_S`]: the rule of
+    /// `set_contest_window` too.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        // The window starts the recorder and closes the fallback: it must be a real window.
+        let length = self.end.as_offset_date_time() - self.start.as_offset_date_time();
+        self.end > self.start && length <= time::Duration::seconds(MAX_CONTEST_WINDOW_S)
+    }
+
+    /// [`contest_window_sha256`] of this window.
+    #[must_use]
+    pub fn sha256(&self) -> String {
+        contest_window_sha256(self.start, self.end)
+    }
 }
 
 /// SHA-256 as 64 lowercase hex digits of `"<start>\n<end>"`, both written as [`Timestamp`] writes
@@ -70,5 +97,27 @@ mod tests {
             contest_window_sha256(at("2026-12-10T08:00:00.5Z"), at("2026-12-10T13:00:00Z")),
             "ae92ad945cb273e454d0d7d73acc29f13d314d1b369f1163b04c3bda51058f25"
         );
+    }
+
+    #[test]
+    fn a_window_is_checked_like_the_command_and_hashes_like_the_heartbeat() {
+        let window = |start: &str, end: &str| ContestWindow {
+            start: at(start),
+            end: at(end),
+        };
+        let five_hours = window("2026-12-10T08:00:00Z", "2026-12-10T13:00:00Z");
+        assert!(five_hours.is_valid());
+        assert_eq!(
+            five_hours.sha256(),
+            "c8b49a2fe7017a577f68a366ec25973a81662926ae9b279d585472e30904cee4"
+        );
+        assert!(window("2026-12-10T08:00:00Z", "2026-12-24T08:00:00Z").is_valid());
+        for (start, end) in [
+            ("2026-12-10T08:00:00Z", "2026-12-10T08:00:00Z"),
+            ("2026-12-10T08:00:00Z", "2026-12-10T07:00:00Z"),
+            ("2026-12-10T08:00:00Z", "2026-12-24T08:00:01Z"),
+        ] {
+            assert!(!window(start, end).is_valid(), "{start} {end}");
+        }
     }
 }
