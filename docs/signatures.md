@@ -64,10 +64,19 @@ the Hub looks the secret up by it and then checks the binding below, never the h
 **Binding (Hub).** Each `boot_id` is bound to exactly one `secret_id`, the first one the Hub sees for
 it. A rotated secret still verifies only the boots already bound to it and the boots listed in
 `offline_boots` of the session request that rotated it (at most 32). Any other boot signed under a
-rotated secret is a clone. Refusals: `409` when `secret_id` was already rotated (the body says
-nothing more), `401` for a bad signature, `429` for the rate limit. The Hub keeps every
+rotated secret is a clone. Refusals: `409` when `secret_id` was already rotated and the request is not a
+repeat (the body says nothing more), `401` for a bad signature, `429` for the rate limit. The Hub keeps every
 `(secret_id, secret)` of a stick until the retention period ends, so data signed offline under an
 older secret still verifies.
+
+**Lost reply.** The Hub commits a rotation before the stick stores the reply. It keeps the reply of
+the last rotation of each secret, so a byte-identical repeat of the session request (same
+`boot_id` and signature) gets the same reply instead of `409`: the stick retries within its boot
+until it has written `next_secret`. If the stick crashes between receiving the reply and writing
+the secret, it still holds the old secret, and its next boot (new `boot_id`) is refused with `409`
+for good; the Hub has no other way to hand the secret out, because that would let a clone take it.
+The stick then reports it needs re-enrolment, and the owner enrols it again, which issues a new
+first secret (`enrol`). Until then the stick keeps no session and signs nothing new under a boot key.
 
 **Compatibility.** A stick without `session` keeps signing with its token, exactly as before; the Hub
 accepts both, per stick. The token in `config.json` is signed with the settings, so the agent never

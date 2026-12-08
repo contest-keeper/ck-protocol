@@ -20,14 +20,11 @@ const BOOT_NONCE_BYTES: usize = 32;
 #[derive(Clone)]
 pub struct BootKey([u8; 32]);
 
-/// Compares every byte, so the time taken does not reveal where two keys first differ.
+/// Constant time, so the time taken does not reveal where two keys first differ.
 impl PartialEq for BootKey {
     fn eq(&self, other: &Self) -> bool {
-        let mut difference = 0_u8;
-        for (x, y) in self.0.iter().zip(&other.0) {
-            difference |= x ^ y;
-        }
-        difference == 0
+        use subtle::ConstantTimeEq;
+        self.0.ct_eq(&other.0).into()
     }
 }
 

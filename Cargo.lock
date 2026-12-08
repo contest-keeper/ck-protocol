@@ -126,6 +126,7 @@ dependencies = [
  "proptest",
  "rand",
  "sha2",
+ "subtle",
 ]
 
 [[package]]
