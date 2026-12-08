@@ -10,6 +10,7 @@
 pub mod allowed_sites;
 pub mod api;
 pub mod branding;
+pub mod capability;
 pub mod command;
 pub mod connectivity;
 pub mod contest;
@@ -37,7 +38,7 @@ pub use command::{
     SignedCommand, screenshot_file,
 };
 pub use connectivity::{ActiveNetwork, BluetoothDevice, Connectivity, NetworkKind};
-pub use contest::{Contest, Platform};
+pub use contest::{Contest, Platform, contest_window_sha256};
 pub use event::{
     AccountActivity, AccountActivityKind, ChainError, ContestRelation, Event, EventKind,
     FIRST_PREV_HASH, NetworkAlert, PersonName, StickMessage, TeamName, verify_chain,
@@ -46,7 +47,10 @@ pub use files::{
     FileTarget, MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
     is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name, stored_name,
 };
-pub use heartbeat::{ConfigTrust, EventHead, Firewall, Heartbeat, RecorderState, RecorderStatus};
+pub use heartbeat::{
+    BootMode, ConfigTrust, EventHead, Firewall, Heartbeat, Protection, QueueState, RecorderState,
+    RecorderStatus,
+};
 pub use identity::IdentityRequired;
 pub use ids::{InvalidStickId, StickId, Token};
 pub use network::Network;

@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use crate::capability::is_valid_capability_list;
 use crate::connectivity::Connectivity;
+use crate::files::is_valid_sha256;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::recording::RecordingMode;
@@ -69,6 +71,59 @@ pub struct EventHead {
     pub hash: String,
 }
 
+/// The stick's event queue and the disk that holds it. A count that is missing reads as 0, so a
+/// stick that cannot measure one does not make its whole heartbeat unreadable.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QueueState {
+    /// Events made and not yet accepted by the Hub.
+    pub pending: u32,
+    /// The lowest `seq` still waiting, this boot or an earlier one. Left out when none is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oldest_pending_seq: Option<u64>,
+    /// Free space, in MiB, of the filesystem that holds the queue and the recordings.
+    pub disk_free_mb: u64,
+    /// Recordings written and not yet uploaded.
+    pub recordings_pending: u32,
+    /// Set while the queue refuses new events because it is full: since when, by the stick's clock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_since: Option<Timestamp>,
+}
+
+/// How the stick's firmware started it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum BootMode {
+    Uefi,
+    Bios,
+    /// A value a newer stick sends that this program does not know, or none at all. Never written
+    /// by this crate.
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+/// What protects the running system, as the stick itself reports it.
+///
+/// This is the stick's own word. An OS that was changed can send any value here, so a report of
+/// full protection proves nothing on its own: the Hub weighs it together with what it sees itself
+/// (how the stick's secret is used, its fingerprint, its boots) and never trusts it alone.
+///
+/// A field that is missing reads as "not protected" (`false`, `unknown`): the weaker claim, and the
+/// heartbeat stays readable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Protection {
+    /// The firmware's `SecureBoot` EFI variable is 1.
+    pub secure_boot: bool,
+    /// The root filesystem is a dm-verity device.
+    pub verity: bool,
+    /// The system started from our signed unified kernel image.
+    pub signed_uki: bool,
+    pub boot_mode: BootMode,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Heartbeat {
     pub stick_id: StickId,
@@ -118,6 +173,43 @@ pub struct Heartbeat {
     /// does not report them. A Hub built before this field ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connectivity: Option<Connectivity>,
+    /// What the stick can take beyond the actions that need no capability, by the names in
+    /// [`capability`](crate::capability). The Hub sends an action that needs one only to a stick
+    /// that lists it. Unknown names are ignored. Left out while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
+    /// [`contest_window_sha256`](crate::contest_window_sha256) of the contest window in force on
+    /// the stick: the one from the last `set_contest_window`, or else the one in its settings. Left
+    /// out while the stick has no window or does not take the command. The Hub sends
+    /// `set_contest_window` while it differs from its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contest_window_sha256: Option<String>,
+    /// The event queue and the disk. Left out by a stick that does not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<QueueState>,
+    /// What protects the running system, by the stick's own report: see [`Protection`]. Left out
+    /// by a stick that does not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection: Option<Protection>,
+    /// The stick's clock minus the Hub's, in milliseconds: the stick's time when the previous reply
+    /// arrived minus that reply's `hub_time`. Left out until a reply carried `hub_time`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_offset_ms: Option<i64>,
+}
+
+impl Heartbeat {
+    /// Whether `capabilities` and `contest_window_sha256` are well formed: at most
+    /// [`MAX_CAPABILITIES`](crate::capability::MAX_CAPABILITIES) valid names, and a hash of 64
+    /// lowercase hex digits. A Hub that finds them not well formed treats the stick as having no
+    /// capability and no window, so it sends it nothing that needs one.
+    #[must_use]
+    pub fn reports_within_limits(&self) -> bool {
+        is_valid_capability_list(&self.capabilities)
+            && self
+                .contest_window_sha256
+                .as_deref()
+                .is_none_or(is_valid_sha256)
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +245,11 @@ mod tests {
             }),
             config_trust: None,
             connectivity: None,
+            capabilities: vec![],
+            contest_window_sha256: None,
+            queue: None,
+            protection: None,
+            clock_offset_ms: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
         assert_eq!(json["sent_at"], "2026-11-10T09:30:00Z");
@@ -297,5 +394,122 @@ mod tests {
         let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00.123456789Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
         let parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
         assert_eq!(serde_json::to_string(&parsed).expect("json"), old);
+    }
+
+    const OLD: &str = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+
+    #[test]
+    fn an_old_heartbeat_without_the_new_reports_keeps_its_bytes() {
+        let parsed: Heartbeat = serde_json::from_str(OLD).expect("old heartbeat");
+        assert_eq!(parsed.capabilities, Vec::<String>::new());
+        assert_eq!(parsed.contest_window_sha256, None);
+        assert_eq!(parsed.queue, None);
+        assert_eq!(parsed.protection, None);
+        assert_eq!(parsed.clock_offset_ms, None);
+        assert!(parsed.reports_within_limits());
+        assert_eq!(serde_json::to_string(&parsed).expect("json"), OLD);
+    }
+
+    #[test]
+    fn the_new_reports_survive_a_round_trip() {
+        let mut parsed: Heartbeat = serde_json::from_str(OLD).expect("old heartbeat");
+        parsed.capabilities = vec![
+            crate::capability::RESEND.to_owned(),
+            crate::capability::COUNTDOWN.to_owned(),
+        ];
+        parsed.contest_window_sha256 = Some("c8".repeat(32));
+        parsed.queue = Some(QueueState {
+            pending: 4,
+            oldest_pending_seq: Some(17),
+            disk_free_mb: 2048,
+            recordings_pending: 1,
+            full_since: Some("2026-11-10T09:29:00Z".parse().expect("time")),
+        });
+        parsed.protection = Some(Protection {
+            secure_boot: true,
+            verity: true,
+            signed_uki: false,
+            boot_mode: BootMode::Uefi,
+        });
+        parsed.clock_offset_ms = Some(-1250);
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(
+            json["capabilities"],
+            serde_json::json!(["resend", "countdown"])
+        );
+        assert_eq!(json["queue"]["full_since"], "2026-11-10T09:29:00Z");
+        assert_eq!(json["protection"]["boot_mode"], "uefi");
+        assert_eq!(json["clock_offset_ms"], -1250);
+        assert!(parsed.reports_within_limits());
+        assert_eq!(
+            serde_json::from_value::<Heartbeat>(json).expect("valid"),
+            parsed
+        );
+    }
+
+    #[test]
+    fn an_empty_queue_report_leaves_out_what_it_does_not_know() {
+        assert_eq!(
+            serde_json::to_string(&QueueState::default()).expect("json"),
+            r#"{"pending":0,"disk_free_mb":0,"recordings_pending":0}"#
+        );
+    }
+
+    #[test]
+    fn unknown_capabilities_and_boot_modes_from_a_newer_stick_are_not_fatal() {
+        let new = OLD.replace(
+            "}}",
+            r#"},"capabilities":["resend","teleport"],"protection":{"secure_boot":false,"verity":false,"signed_uki":false,"boot_mode":"coreboot"}}"#,
+        );
+        let parsed: Heartbeat = serde_json::from_str(&new).expect("newer heartbeat");
+        assert_eq!(parsed.capabilities, ["resend", "teleport"]);
+        assert_eq!(
+            parsed.protection.map(|p| p.boot_mode),
+            Some(BootMode::Unknown)
+        );
+        assert!(parsed.reports_within_limits());
+    }
+
+    #[test]
+    fn a_partial_queue_or_protection_report_reads_as_the_weaker_claim() {
+        let new = OLD.replace(
+            "}}",
+            r#"},"queue":{"pending":2},"protection":{"verity":true}}"#,
+        );
+        let parsed: Heartbeat = serde_json::from_str(&new).expect("partial reports");
+        assert_eq!(
+            parsed.queue,
+            Some(QueueState {
+                pending: 2,
+                ..QueueState::default()
+            })
+        );
+        assert_eq!(
+            parsed.protection,
+            Some(Protection {
+                verity: true,
+                ..Protection::default()
+            })
+        );
+        assert_eq!(
+            Protection::default().boot_mode,
+            BootMode::Unknown,
+            "a missing mode is not uefi"
+        );
+    }
+
+    /// A stick reports what it likes; the Hub must not act on an unbounded or garbled list.
+    #[test]
+    fn capabilities_and_window_hashes_over_the_limits_are_refused() {
+        let mut parsed: Heartbeat = serde_json::from_str(OLD).expect("old heartbeat");
+        parsed.capabilities = vec!["resend".to_owned(); crate::capability::MAX_CAPABILITIES + 1];
+        assert!(!parsed.reports_within_limits());
+        parsed.capabilities = vec!["resend\u{1b}".to_owned()];
+        assert!(!parsed.reports_within_limits());
+        parsed.capabilities = vec![];
+        for bad in ["", "C8", &"c8".repeat(33), &"zz".repeat(32)] {
+            parsed.contest_window_sha256 = Some(bad.to_owned());
+            assert!(!parsed.reports_within_limits(), "{bad:?}");
+        }
     }
 }

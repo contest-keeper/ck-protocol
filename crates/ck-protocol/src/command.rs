@@ -223,6 +223,11 @@ pub struct CommandAck {
 pub struct HeartbeatReply {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<SignedCommand>,
+    /// The Hub's clock when it answered. The stick shows the countdown by it and reports its own
+    /// clock difference as `Heartbeat::clock_offset_ms`. Not signed: it only changes what the
+    /// countdown displays, never when the contest window opens or closes. An older stick ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub_time: Option<Timestamp>,
 }
 
 #[cfg(test)]
@@ -509,6 +514,7 @@ mod tests {
         );
         let reply: HeartbeatReply = serde_json::from_str("{}").expect("valid");
         assert_eq!(reply.commands, []);
+        assert_eq!(reply.hub_time, None);
         let ack = CommandAck {
             command_id: "c-1".into(),
             result: AckResult::Ok,
@@ -518,5 +524,23 @@ mod tests {
             serde_json::to_string(&ack).expect("json"),
             r#"{"command_id":"c-1","result":"ok"}"#
         );
+    }
+
+    #[test]
+    fn the_hub_time_survives_a_round_trip_and_an_old_reply_still_reads() {
+        let reply = HeartbeatReply {
+            commands: vec![],
+            hub_time: Some(at("2026-12-10T08:00:00.250Z")),
+        };
+        let json = serde_json::to_string(&reply).expect("json");
+        assert_eq!(json, r#"{"hub_time":"2026-12-10T08:00:00.250Z"}"#);
+        assert_eq!(
+            serde_json::from_str::<HeartbeatReply>(&json).expect("valid"),
+            reply
+        );
+        let old: HeartbeatReply = serde_json::from_str(r#"{"commands":[]}"#).expect("old reply");
+        assert_eq!(old, HeartbeatReply::default());
+        // A garbled time is refused rather than read as "no time".
+        assert!(serde_json::from_str::<HeartbeatReply>(r#"{"hub_time":"soon"}"#).is_err());
     }
 }

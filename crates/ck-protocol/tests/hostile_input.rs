@@ -1,6 +1,7 @@
 //! Hostile input: text and JSON from outside never panic the parsers or the validator.
 //! The number of cases follows `PROPTEST_CASES`.
 
+use ck_protocol::capability::{MAX_CAPABILITY_LENGTH, is_valid_capability};
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
     CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH,
@@ -115,5 +116,13 @@ proptest! {
         let forward = allowed_sites_sha256(&sites);
         sites.reverse();
         prop_assert_eq!(forward, allowed_sites_sha256(&sites));
+    }
+
+    #[test]
+    fn an_accepted_capability_is_a_short_plain_name(name in any::<String>()) {
+        if is_valid_capability(&name) {
+            prop_assert!(!name.is_empty() && name.len() <= MAX_CAPABILITY_LENGTH);
+            prop_assert!(name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'));
+        }
     }
 }
