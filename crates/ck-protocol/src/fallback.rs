@@ -57,8 +57,10 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
     let segments = address.segments();
     // Only global unicast (2000::/3) is routed on the internet.
     let global = segments[0] & 0xe000 == 0x2000;
-    // Documentation, 6to4 and the protocol assignments (Teredo and others) under 2001::/23.
+    // Documentation (2001:db8::/32 and 3fff::/20), 6to4 and the protocol assignments (Teredo and
+    // others) under 2001::/23.
     let reserved = (segments[0] == 0x2001 && segments[1] == 0x0db8)
+        || (segments[0] == 0x3fff && segments[1] < 0x1000)
         || segments[0] == 0x2002
         || (segments[0] == 0x2001 && segments[1] < 0x0200);
     global && !reserved
@@ -76,6 +78,7 @@ mod tests {
             "8.8.4.4",
             "2606:4700:4700::1111",
             "2620:fe::fe",
+            "3fff:1000::1",
         ] {
             let address: IpAddr = public.parse().expect("address");
             assert!(is_public_address(address), "{public}");
@@ -105,6 +108,8 @@ mod tests {
             "fe80::1",
             "ff02::1",
             "2001:db8::1",
+            "3fff::1",
+            "3fff:fff::1",
             "2001::1",
             "2002:a00:1::1",
         ] {
