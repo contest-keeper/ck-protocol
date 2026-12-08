@@ -22,6 +22,7 @@ pub mod identity;
 pub mod ids;
 pub mod network;
 pub mod recording;
+pub mod session;
 pub mod settings;
 pub mod time;
 pub mod validation;
@@ -61,6 +62,12 @@ pub use identity::IdentityRequired;
 pub use ids::{InvalidStickId, StickId, Token};
 pub use network::Network;
 pub use recording::{Recording, RecordingMode, UploadMode};
+pub use session::{
+    ENROL_SECRET_ID, EVENT_SIGNATURE_DOMAIN, HEARTBEAT_SIGNATURE_DOMAIN, KEY_HEADER, KEY_OFFLINE,
+    KEY_ONLINE, MAX_OFFLINE_BOOTS, SECRET_ID_HEADER, SESSION_PATH, SESSION_SIGNATURE_DOMAIN,
+    SIGNATURE_VERSION_HEADER, SIGNATURE_VERSION_TAGGED, SessionReply, SessionRequest,
+    UPLOAD_START_SIGNATURE_DOMAIN, is_valid_32_byte_base64, is_valid_secret_id,
+};
 pub use settings::{
     CONFIG_FILE, CONFIG_MOUNT_POINT, CONFIG_PARTITION_LABEL, CONFIG_PUBLIC_KEYS_PATH,
     ENROLMENT_SCHEMA, ESP_CONFIG_DIR, ESP_CONFIG_FILE, EnrolmentCode, EnrolmentConfig,

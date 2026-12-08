@@ -217,5 +217,6 @@ characters besides line breaks).
 
 ## Not in scope
 
-Per-contest keys (H.4): commands are signed with the stick token for now. When H.4 lands, only the
-key given to `sign_command` and `verify_command` changes.
+Per-contest keys (H.4). Commands are signed with the stick token, or, for a stick that lists the
+`session` capability, with the boot key of its latest heartbeat (`ck_crypto::sign_command_with_boot_key`,
+tagged signature only, checked with `verify_command_with_boot_key`; see `docs/signatures.md`).

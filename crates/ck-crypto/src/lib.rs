@@ -1,6 +1,12 @@
 //! Stick secrets and the signatures that prove a report came from a stick.
 
+mod boot_key;
 mod config_signature;
+
+pub use boot_key::{
+    BOOT_KEY_SALT, BootKey, OFFLINE_KEY_SALT, boot_key, generate_boot_nonce, offline_boot_key,
+    sign_command_with_boot_key, sign_tagged, verify_command_with_boot_key, verify_tagged,
+};
 
 pub use config_signature::{
     CONFIG_SIGNATURE_FILE, ConfigSignature, ConfigSigningKey, ConfigVerifyingKey, SignatureError,
