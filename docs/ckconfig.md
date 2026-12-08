@@ -28,6 +28,29 @@ The generic image already has this order (`ck-os/tools/build-image`); nothing ab
   partition (`file-1`, `file-2`, ..., never the display name). The list is in the signed settings, so
   the agent copies a file only when its size and hash match. At most 20 files and 12 MiB in all; the
   partition is 16 MiB and also holds the settings and the wallpaper.
+- A file with target `docs` is a documentation archive (`.tar.zst`, at most 512 MiB each, not counted
+  in the 12 MiB). `settings.docs` (at most 16) names each one: `name` (the folder under
+  `/opt/ck-docs`, lowercase letters, digits, `.`, `_`, `-`), `file` (the `name` of its `files` entry),
+  and the same `sha256` and `size`. Every `docs` file is named by exactly one package. The agent checks
+  the archive's contents (no links, `..`, absolute paths, devices or setuid bits) before it unpacks.
+  **Open:** such archives do not fit this 16 MiB partition; where their bytes are kept on the stick is
+  not decided here. An agent built before `docs` cannot read a settings file that lists one, so the
+  admin tool writes them only for an image that knows the target.
+
+### Settings added for the contest window, privacy and the fallback
+
+Each is left out of the file while unset, so an older file is written back byte for byte and keeps
+its signature. `Settings::validate` checks each only when it is set.
+
+| Field | Rule |
+|---|---|
+| `contest_window` `{start, end}` | UTC; ends after it starts, at most 14 days. Display times stay in `contest`. |
+| `data_recipient` | an `age` X25519 recipient: `age1` and 58 Bech32 characters. Never a private key. |
+| `hub_pins` | at most 4, each the base64 SHA-256 of a `SubjectPublicKeyInfo` (44 characters, canonical), no repeats. Empty means no pinning. |
+| `fallback` `{enabled, after_s, resolvers}` | `after_s` 60 to 600; at most 4 resolvers, public addresses only. Absent means off. |
+| `privacy_notice` | 1 to 2 000 characters, line breaks allowed, no other control or direction characters. |
+| `retention_days` | 30 to 365. Absent means the stick's own age rule. Unlike `recording.retention_days`, it covers evidence too. |
+| `docs` | see above. |
 - Empty on the generic image: a fresh image has the file system and no `config.json`. The agent then
   keeps the image defaults, as it does today without settings.
 - Request to lane A: also set the GPT partition *name* to `CKCONFIG` (`name=CKCONFIG` in the

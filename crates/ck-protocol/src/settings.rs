@@ -2,8 +2,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::api::Api;
 use crate::branding::{Branding, render_computer_name};
-use crate::contest::Contest;
-use crate::files::StickFile;
+use crate::contest::{Contest, ContestWindow};
+use crate::fallback::FallbackPolicy;
+use crate::files::{DocPackage, StickFile};
 use crate::identity::IdentityRequired;
 use crate::ids::{StickId, Token};
 use crate::network::Network;
@@ -79,6 +80,31 @@ pub struct Settings {
     /// empty, so a file made before this setting existed is written back byte for byte.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<StickFile>,
+    /// The contest's start and end in UTC, filled by the admin tool from the Hub's contest. A
+    /// `set_contest_window` command wins over it until newer settings arrive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contest_window: Option<ContestWindow>,
+    /// The `age` X25519 recipient (`age1…`) that recordings, screenshots and evidence are
+    /// encrypted to on the stick. Never a private key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_recipient: Option<String>,
+    /// TLS pins for the Hub: base64 SHA-256 of a `SubjectPublicKeyInfo`, at most four. Empty means
+    /// no pinning.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hub_pins: Vec<String>,
+    /// When the stick may open the network fallback. Left out means off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<FallbackPolicy>,
+    /// Shown on the login screen: what is recorded and why. At most 2 000 characters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub privacy_notice: Option<String>,
+    /// Days the stick keeps evidence and encrypted recordings, 30 to 365. Left out means the
+    /// stick's own age rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retention_days: Option<u16>,
+    /// Documentation packages, each an entry of `files` with target `docs`. At most 16.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<DocPackage>,
 }
 
 impl Default for Settings {
@@ -98,6 +124,13 @@ impl Default for Settings {
             identity_required: IdentityRequired::None,
             admin_password_hash: None,
             files: Vec::new(),
+            contest_window: None,
+            data_recipient: None,
+            hub_pins: Vec::new(),
+            fallback: None,
+            privacy_notice: None,
+            retention_days: None,
+            docs: Vec::new(),
         }
     }
 }
@@ -304,7 +337,7 @@ mod tests {
         );
         let config: StickConfig = serde_json::from_str(&listed).expect("valid file");
         assert_eq!(config.settings.files.len(), 1);
-        assert_eq!(config.settings.files[0].target.folder(), "Documents");
+        assert_eq!(config.settings.files[0].target.folder(), Some("Documents"));
         let json = serde_json::to_value(&config).expect("serializes");
         assert_eq!(json["files"][0]["target"], "documents");
     }
@@ -408,5 +441,53 @@ mod tests {
         ] {
             assert!(EnrolmentCode::parse(bad).is_err());
         }
+    }
+
+    #[test]
+    fn the_new_settings_are_left_out_while_unset_and_survive_a_round_trip() {
+        let config: StickConfig = serde_json::from_str(SAMPLE).expect("valid file");
+        let written = serde_json::to_value(&config).expect("serializes");
+        for field in [
+            "contest_window",
+            "data_recipient",
+            "hub_pins",
+            "fallback",
+            "privacy_notice",
+            "retention_days",
+            "docs",
+        ] {
+            assert!(written.get(field).is_none(), "{field}");
+        }
+        assert_eq!(
+            config.settings.fallback, None,
+            "an old file has the fallback off"
+        );
+
+        let set = SAMPLE.replace(
+            "\"team\"",
+            r#""contest_window": {"start": "2026-12-10T08:00:00Z", "end": "2026-12-10T13:00:00Z"},
+            "data_recipient": "age15feryxhrdz9m6y09mr8wrerwzgj6f8ntxvhxyrdlm5aahn0t09nl4ujy86",
+            "hub_pins": ["diFrl2knkd+hZ33dSQ2LacRZxLySXKUnJeiLdM79VWI="],
+            "fallback": {"enabled": true, "after_s": 120, "resolvers": ["1.1.1.1"]},
+            "privacy_notice": "We record the screen.",
+            "retention_days": 90,
+            "docs": [{"name": "cppreference", "file": "cpp.tar.zst", "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "size": 10}],
+            "files": [{"name": "cpp.tar.zst", "target": "docs", "stored": "file-1", "size": 10, "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}],
+            "team""#,
+        );
+        let config: StickConfig = serde_json::from_str(&set).expect("valid file");
+        assert_eq!(config.settings.retention_days, Some(90));
+        assert_eq!(config.settings.docs[0].name, "cppreference");
+        assert_eq!(
+            config.settings.contest_window.map(|w| w.sha256()),
+            Some("c8b49a2fe7017a577f68a366ec25973a81662926ae9b279d585472e30904cee4".to_owned())
+        );
+        let json = serde_json::to_value(&config).expect("serializes");
+        assert_eq!(json["fallback"]["resolvers"][0], "1.1.1.1");
+        assert_eq!(
+            serde_json::from_value::<StickConfig>(json).expect("valid file"),
+            config
+        );
+        assert_eq!(config.validate(), []);
     }
 }

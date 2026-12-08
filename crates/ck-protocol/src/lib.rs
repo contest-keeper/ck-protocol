@@ -15,6 +15,7 @@ pub mod command;
 pub mod connectivity;
 pub mod contest;
 pub mod event;
+pub mod fallback;
 pub mod files;
 pub mod heartbeat;
 pub mod identity;
@@ -39,16 +40,18 @@ pub use command::{
     SignedCommand, is_valid_command_id, screenshot_file,
 };
 pub use connectivity::{ActiveNetwork, BluetoothDevice, Connectivity, NetworkKind};
-pub use contest::{Contest, Platform, contest_window_sha256};
+pub use contest::{Contest, ContestWindow, Platform, contest_window_sha256};
 pub use event::{
     AccountActivity, AccountActivityKind, BootReport, ChainError, Check, ContestRelation, Event,
     EventKind, EvidenceKind, EvidenceRef, FIRST_PREV_HASH, FallbackReason, FallbackReport,
     FallbackState, GapCause, NetworkAlert, PauseReport, PauseState, PersonName, QueueGap,
     SelfTestReport, SelfTestTrigger, StickMessage, TeamName, is_valid_boot_id, verify_chain,
 };
+pub use fallback::{FallbackPolicy, is_public_address};
 pub use files::{
-    FileTarget, MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
-    is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name, stored_name,
+    DocPackage, FileTarget, MAX_DOC_PACKAGES, MAX_DOCS_ARCHIVE_BYTES, MAX_STICK_FILE_NAME_BYTES,
+    MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile, is_valid_doc_name, is_valid_sha256,
+    is_valid_stick_file_name, is_valid_stored_name, stored_name,
 };
 pub use heartbeat::{
     BootMode, ConfigTrust, EventHead, Firewall, Heartbeat, Protection, QueueState, RecorderState,

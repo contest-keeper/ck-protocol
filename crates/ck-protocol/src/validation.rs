@@ -2,9 +2,14 @@
 
 use crate::api::{is_valid_http_url, is_valid_hub_url};
 use crate::branding::{Branding, COMPUTER_NAME_PLACEHOLDERS};
+use crate::fallback::{
+    FallbackPolicy, MAX_FALLBACK_AFTER_S, MAX_FALLBACK_RESOLVERS, MIN_FALLBACK_AFTER_S,
+    is_public_address,
+};
 use crate::files::{
-    MAX_STICK_FILE_NAME_BYTES, MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile,
-    is_valid_sha256, is_valid_stick_file_name, is_valid_stored_name,
+    DocPackage, FileTarget, MAX_DOC_PACKAGES, MAX_DOCS_ARCHIVE_BYTES, MAX_STICK_FILE_NAME_BYTES,
+    MAX_STICK_FILES, MAX_STICK_FILES_TOTAL_BYTES, StickFile, is_valid_doc_name, is_valid_sha256,
+    is_valid_stick_file_name, is_valid_stored_name,
 };
 use crate::network::is_valid_domain;
 use crate::settings::{LEGACY_SCHEMA, SCHEMA, Settings, StickConfig};
@@ -13,6 +18,16 @@ use crate::wifi::{
 };
 
 pub const MAX_USB_LABEL_LENGTH: usize = 11;
+
+/// The longest privacy notice, in characters.
+pub const MAX_PRIVACY_NOTICE_LENGTH: usize = 2000;
+
+/// The most TLS pins for the Hub.
+pub const MAX_HUB_PINS: usize = 4;
+
+/// The shortest and longest `retention_days`.
+pub const MIN_RETENTION_DAYS: u16 = 30;
+pub const MAX_RETENTION_DAYS: u16 = 365;
 
 /// Longest team or site name. Both end up in one-line files and in heartbeats.
 pub const MAX_IDENTITY_LENGTH: usize = 64;
@@ -103,6 +118,46 @@ pub enum Problem {
     FileChecksumInvalid(String),
     #[error("the files together are larger than {MAX_STICK_FILES_TOTAL_BYTES} bytes")]
     FilesTooLarge,
+    #[error("the contest window must end after it starts and last at most 14 days")]
+    ContestWindowInvalid,
+    #[error("the data recipient must be an age public key (age1...)")]
+    DataRecipientInvalid,
+    #[error("the Hub can have {MAX_HUB_PINS} pins at most, not {0}")]
+    TooManyHubPins(usize),
+    #[error("'{0}' is not a base64 SHA-256 pin, or it is listed twice")]
+    HubPinInvalid(String),
+    #[error(
+        "the fallback must wait {MIN_FALLBACK_AFTER_S} to {MAX_FALLBACK_AFTER_S} seconds, not {0}"
+    )]
+    FallbackWaitInvalid(u16),
+    #[error("the fallback can pin {MAX_FALLBACK_RESOLVERS} DNS resolvers at most, not {0}")]
+    TooManyFallbackResolvers(usize),
+    #[error("the DNS resolver {0} is not a public address")]
+    FallbackResolverNotPublic(std::net::IpAddr),
+    #[error(
+        "the privacy notice must be 1 to {MAX_PRIVACY_NOTICE_LENGTH} characters, without control characters besides line breaks"
+    )]
+    PrivacyNoticeInvalid,
+    #[error("the retention must be {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS} days, not {0}")]
+    RetentionDaysOutOfRange(u16),
+    #[error("a stick can carry {MAX_DOC_PACKAGES} documentation packages at most, not {0}")]
+    TooManyDocs(usize),
+    #[error(
+        "the documentation package name '{0}' is not allowed: lowercase letters, digits, '.', '_' and '-'"
+    )]
+    DocNameInvalid(String),
+    #[error("two documentation packages are called '{0}'")]
+    DocNameRepeated(String),
+    #[error(
+        "the documentation package '{0}' does not match a documentation file of the same size and checksum"
+    )]
+    DocFileMissing(String),
+    #[error("the documentation file '{0}' is not listed as a documentation package")]
+    DocFileUnlisted(String),
+    #[error(
+        "the documentation file '{0}' must be a .tar.zst archive of at most {MAX_DOCS_ARCHIVE_BYTES} bytes"
+    )]
+    DocArchiveInvalid(String),
 }
 
 impl Settings {
@@ -164,6 +219,8 @@ impl Settings {
             problems.push(Problem::HeartbeatIntervalZero);
         }
 
+        self.check_additions(&mut problems);
+
         if let Some(wifi) = &self.wifi {
             if !is_valid_ssid(&wifi.ssid) {
                 problems.push(Problem::WifiSsidInvalid);
@@ -189,6 +246,133 @@ impl Settings {
         }
 
         problems
+    }
+}
+
+impl Settings {
+    /// The fields added with the contest window. Each is checked only when it is set, so a file
+    /// made before them gets no new problem.
+    fn check_additions(&self, problems: &mut Vec<Problem>) {
+        if let Some(window) = &self.contest_window
+            && !window.is_valid()
+        {
+            problems.push(Problem::ContestWindowInvalid);
+        }
+        // Recordings are encrypted to this key: a wrong one would make them unreadable by anyone.
+        if let Some(recipient) = &self.data_recipient
+            && !is_valid_age_recipient(recipient)
+        {
+            problems.push(Problem::DataRecipientInvalid);
+        }
+        check_hub_pins(&self.hub_pins, problems);
+        if let Some(policy) = &self.fallback {
+            check_fallback(policy, problems);
+        }
+        if let Some(notice) = &self.privacy_notice
+            && !is_valid_privacy_notice(notice)
+        {
+            problems.push(Problem::PrivacyNoticeInvalid);
+        }
+        // Too short loses evidence a contest still needs; too long keeps personal data past need.
+        if let Some(days) = self.retention_days
+            && !(MIN_RETENTION_DAYS..=MAX_RETENTION_DAYS).contains(&days)
+        {
+            problems.push(Problem::RetentionDaysOutOfRange(days));
+        }
+        check_docs(&self.docs, &self.files, problems);
+    }
+}
+
+/// An `age` X25519 recipient: `age1` and 58 Bech32 characters, lowercase. The checksum is left to
+/// the `age` parser on the stick and in the admin tool.
+fn is_valid_age_recipient(text: &str) -> bool {
+    const BECH32: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    text.len() == 62
+        && text
+            .strip_prefix("age1")
+            .is_some_and(|data| data.chars().all(|c| BECH32.contains(c)))
+}
+
+/// Standard base64 of 32 bytes: 43 characters and one `=`, the last character with its two spare
+/// bits at zero, so each pin has exactly one spelling.
+fn is_valid_hub_pin(text: &str) -> bool {
+    const BASE64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes = text.as_bytes();
+    let value = |b: &u8| BASE64.iter().position(|c| c == b);
+    bytes.len() == 44
+        && bytes[43] == b'='
+        && bytes[..43].iter().all(|b| value(b).is_some())
+        && value(&bytes[42]).is_some_and(|v| v % 4 == 0)
+}
+
+fn check_hub_pins(pins: &[String], problems: &mut Vec<Problem>) {
+    if pins.len() > MAX_HUB_PINS {
+        problems.push(Problem::TooManyHubPins(pins.len()));
+    }
+    for (at, pin) in pins.iter().enumerate() {
+        // A garbled pin would lock the stick out of its own Hub.
+        if !is_valid_hub_pin(pin) || pins[..at].contains(pin) {
+            problems.push(Problem::HubPinInvalid(pin.clone()));
+        }
+    }
+}
+
+fn check_fallback(policy: &FallbackPolicy, problems: &mut Vec<Problem>) {
+    // A short wait opens the fallback on a blip; a long one leaves the contestant stuck.
+    if !(MIN_FALLBACK_AFTER_S..=MAX_FALLBACK_AFTER_S).contains(&policy.after_s) {
+        problems.push(Problem::FallbackWaitInvalid(policy.after_s));
+    }
+    if policy.resolvers.len() > MAX_FALLBACK_RESOLVERS {
+        problems.push(Problem::TooManyFallbackResolvers(policy.resolvers.len()));
+    }
+    for resolver in &policy.resolvers {
+        // A resolver inside the venue could answer anything while the fallback is open.
+        if !is_public_address(*resolver) {
+            problems.push(Problem::FallbackResolverNotPublic(*resolver));
+        }
+    }
+}
+
+/// 1 to [`MAX_PRIVACY_NOTICE_LENGTH`] characters, line breaks allowed, no other control or
+/// direction character.
+fn is_valid_privacy_notice(text: &str) -> bool {
+    // It is shown on the login screen: nothing may drive a terminal or reorder what is read.
+    (1..=MAX_PRIVACY_NOTICE_LENGTH).contains(&text.chars().count())
+        && !text.chars().any(|c| c.is_control() && c != '\n')
+        && !has_direction_control(text)
+}
+
+/// Every package names one `docs` file with its size and checksum, and every `docs` file is
+/// named by one package, so the agent never unpacks an archive nobody listed.
+fn check_docs(docs: &[DocPackage], files: &[StickFile], problems: &mut Vec<Problem>) {
+    if docs.len() > MAX_DOC_PACKAGES {
+        problems.push(Problem::TooManyDocs(docs.len()));
+    }
+    let mut names: Vec<&str> = Vec::new();
+    for package in docs {
+        if !is_valid_doc_name(&package.name) {
+            problems.push(Problem::DocNameInvalid(package.name.clone()));
+        }
+        // Two packages in one folder would unpack over each other.
+        if names.contains(&package.name.as_str()) {
+            problems.push(Problem::DocNameRepeated(package.name.clone()));
+        }
+        names.push(&package.name);
+        let matches = files.iter().any(|file| {
+            file.target == FileTarget::Docs
+                && file.name == package.file
+                && file.sha256 == package.sha256
+                && file.size == package.size
+        });
+        if !matches {
+            problems.push(Problem::DocFileMissing(package.name.clone()));
+        }
+    }
+    for file in files.iter().filter(|f| f.target == FileTarget::Docs) {
+        let listed = docs.iter().filter(|p| p.file == file.name).count();
+        if listed != 1 {
+            problems.push(Problem::DocFileUnlisted(file.name.clone()));
+        }
     }
 }
 
@@ -285,7 +469,7 @@ fn check_files(files: &[StickFile], wallpaper: Option<&str>, problems: &mut Vec<
     if files.len() > MAX_STICK_FILES {
         problems.push(Problem::TooManyFiles(files.len()));
     }
-    let mut names: Vec<(crate::files::FileTarget, String)> = Vec::new();
+    let mut names: Vec<(FileTarget, String)> = Vec::new();
     let mut stored: Vec<&str> = Vec::new();
     let mut total: u64 = 0;
     for file in files {
@@ -311,6 +495,13 @@ fn check_files(files: &[StickFile], wallpaper: Option<&str>, problems: &mut Vec<
         }
         if !is_valid_sha256(&file.sha256) {
             problems.push(Problem::FileChecksumInvalid(file.name.clone()));
+        }
+        if file.target == FileTarget::Docs {
+            // The agent unpacks only a zstd tar, and its size is bounded on its own.
+            if !file.name.ends_with(".tar.zst") || file.size > MAX_DOCS_ARCHIVE_BYTES {
+                problems.push(Problem::DocArchiveInvalid(file.name.clone()));
+            }
+            continue;
         }
         total = total.saturating_add(file.size);
     }
@@ -675,5 +866,239 @@ mod tests {
         config.settings.branding.computer_name_pattern = "{team}".to_owned();
         config.settings.team = "!!!".to_owned();
         assert_eq!(config.validate(), [Problem::ComputerNameUnusable]);
+    }
+
+    const PIN: &str = "diFrl2knkd+hZ33dSQ2LacRZxLySXKUnJeiLdM79VWI=";
+    const RECIPIENT: &str = "age15feryxhrdz9m6y09mr8wrerwzgj6f8ntxvhxyrdlm5aahn0t09nl4ujy86";
+
+    fn at(text: &str) -> crate::Timestamp {
+        text.parse().expect("time")
+    }
+
+    #[test]
+    fn a_contest_window_must_be_a_real_window() {
+        let window = |start: &str, end: &str| {
+            problems_with(|s| {
+                s.contest_window = Some(crate::ContestWindow {
+                    start: at(start),
+                    end: at(end),
+                });
+            })
+        };
+        assert_eq!(
+            window("2026-12-10T08:00:00Z", "2026-12-10T13:00:00Z"),
+            NO_PROBLEMS
+        );
+        assert_eq!(
+            window("2026-12-10T08:00:00Z", "2026-12-10T08:00:00Z"),
+            [Problem::ContestWindowInvalid]
+        );
+        assert_eq!(
+            window("2026-12-10T08:00:00Z", "2026-12-25T08:00:00Z"),
+            [Problem::ContestWindowInvalid]
+        );
+    }
+
+    #[test]
+    fn the_data_recipient_must_be_an_age_public_key() {
+        let recipient = |text: &str| problems_with(|s| s.data_recipient = Some(text.to_owned()));
+        assert_eq!(recipient(RECIPIENT), NO_PROBLEMS);
+        let secret_key = format!("AGE-SECRET-KEY-1{}", &RECIPIENT[4..]);
+        for bad in [
+            "",
+            &RECIPIENT[..61],
+            &format!("{RECIPIENT}q"),
+            &RECIPIENT.to_uppercase(),
+            &RECIPIENT.replacen('f', "b", 1),
+            &RECIPIENT.replacen("age1", "age2", 1),
+            &secret_key,
+        ] {
+            assert_eq!(recipient(bad), [Problem::DataRecipientInvalid], "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn hub_pins_are_canonical_base64_sha256_and_at_most_four() {
+        let pins = |list: &[&str]| {
+            problems_with(|s| s.hub_pins = list.iter().map(|p| (*p).to_owned()).collect())
+        };
+        let other = "UWAGeUddVMfc6fJWIMVsLncfEGKCDRdfyqav0tQYDl0=";
+        assert_eq!(pins(&[PIN, other]), NO_PROBLEMS);
+        assert_eq!(pins(&[PIN; 5]).first(), Some(&Problem::TooManyHubPins(5)));
+        // The same 32 bytes with a spare bit set at the end: not the one spelling.
+        let not_canonical = PIN.replace("VWI=", "VWJ=");
+        for bad in [
+            "",
+            &PIN[..43],
+            &PIN.replace('=', "A"),
+            &PIN.replace('+', "-"),
+            &not_canonical,
+            "sha256/diFrl2knkd+hZ33dSQ2LacRZxLySXKUnJeiLdM79VWI=",
+        ] {
+            assert_eq!(
+                pins(&[bad]),
+                [Problem::HubPinInvalid(bad.to_owned())],
+                "{bad:?}"
+            );
+        }
+        assert_eq!(pins(&[PIN, PIN]), [Problem::HubPinInvalid(PIN.to_owned())]);
+    }
+
+    #[test]
+    fn the_fallback_waits_a_bounded_time_and_pins_only_public_resolvers() {
+        use crate::fallback::FallbackPolicy;
+        let policy = |after_s: u16, resolvers: &[&str]| {
+            problems_with(|s| {
+                s.fallback = Some(FallbackPolicy {
+                    enabled: true,
+                    after_s,
+                    resolvers: resolvers.iter().map(|r| r.parse().expect("ip")).collect(),
+                });
+            })
+        };
+        assert_eq!(policy(120, &["1.1.1.1", "9.9.9.9"]), NO_PROBLEMS);
+        assert_eq!(policy(60, &[]), NO_PROBLEMS);
+        assert_eq!(policy(600, &[]), NO_PROBLEMS);
+        assert_eq!(policy(59, &[]), [Problem::FallbackWaitInvalid(59)]);
+        assert_eq!(policy(601, &[]), [Problem::FallbackWaitInvalid(601)]);
+        assert_eq!(
+            policy(120, &["1.1.1.1"; 5]),
+            [Problem::TooManyFallbackResolvers(5)]
+        );
+        assert_eq!(
+            policy(120, &["192.168.1.1"]),
+            [Problem::FallbackResolverNotPublic(
+                "192.168.1.1".parse().expect("ip")
+            )]
+        );
+    }
+
+    #[test]
+    fn the_privacy_notice_is_bounded_text_with_line_breaks() {
+        let notice = |text: &str| problems_with(|s| s.privacy_notice = Some(text.to_owned()));
+        assert_eq!(
+            notice("We record the screen.\nAsk the organiser."),
+            NO_PROBLEMS
+        );
+        assert_eq!(notice(&"x".repeat(MAX_PRIVACY_NOTICE_LENGTH)), NO_PROBLEMS);
+        for bad in [
+            "",
+            &*"x".repeat(MAX_PRIVACY_NOTICE_LENGTH + 1),
+            "a\rb",
+            "a\u{1b}[2J",
+            "a\u{202e}b",
+        ] {
+            assert_eq!(notice(bad), [Problem::PrivacyNoticeInvalid], "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn retention_is_thirty_to_a_year() {
+        let days = |n: u16| problems_with(|s| s.retention_days = Some(n));
+        assert_eq!(days(MIN_RETENTION_DAYS), NO_PROBLEMS);
+        assert_eq!(days(MAX_RETENTION_DAYS), NO_PROBLEMS);
+        for bad in [0, MIN_RETENTION_DAYS - 1, MAX_RETENTION_DAYS + 1] {
+            assert_eq!(days(bad), [Problem::RetentionDaysOutOfRange(bad)]);
+        }
+    }
+
+    fn docs_file(name: &str, number: usize, size: u64) -> StickFile {
+        StickFile {
+            name: name.to_owned(),
+            target: FileTarget::Docs,
+            stored: crate::files::stored_name(number),
+            size,
+            sha256: "cd".repeat(32),
+        }
+    }
+
+    fn package(name: &str, file: &str, size: u64) -> DocPackage {
+        DocPackage {
+            name: name.to_owned(),
+            file: file.to_owned(),
+            sha256: "cd".repeat(32),
+            size,
+        }
+    }
+
+    #[test]
+    fn documentation_archives_are_listed_once_and_matched_exactly() {
+        let big = 100 * 1024 * 1024;
+        let docs = |files: Vec<StickFile>, packages: Vec<DocPackage>| {
+            problems_with(|s| {
+                s.files = files;
+                s.docs = packages;
+            })
+        };
+        // Not counted in the small total for the home folder.
+        assert_eq!(
+            docs(
+                vec![docs_file("cpp.tar.zst", 1, big)],
+                vec![package("cppreference", "cpp.tar.zst", big)]
+            ),
+            NO_PROBLEMS
+        );
+        assert_eq!(
+            docs(
+                vec![docs_file("cpp.zip", 1, 10)],
+                vec![package("cpp", "cpp.zip", 10)]
+            ),
+            [Problem::DocArchiveInvalid("cpp.zip".to_owned())]
+        );
+        let too_big = MAX_DOCS_ARCHIVE_BYTES + 1;
+        assert_eq!(
+            docs(
+                vec![docs_file("cpp.tar.zst", 1, too_big)],
+                vec![package("cpp", "cpp.tar.zst", too_big)]
+            ),
+            [Problem::DocArchiveInvalid("cpp.tar.zst".to_owned())]
+        );
+        assert_eq!(
+            docs(
+                vec![docs_file("cpp.tar.zst", 1, 10)],
+                vec![package("../etc", "cpp.tar.zst", 10)]
+            ),
+            [Problem::DocNameInvalid("../etc".to_owned())]
+        );
+        assert_eq!(
+            docs(
+                vec![docs_file("cpp.tar.zst", 1, 10)],
+                vec![package("cpp", "cpp.tar.zst", 11)]
+            ),
+            [Problem::DocFileMissing("cpp".to_owned())]
+        );
+        assert_eq!(
+            docs(vec![docs_file("cpp.tar.zst", 1, 10)], vec![]),
+            [Problem::DocFileUnlisted("cpp.tar.zst".to_owned())]
+        );
+        // A package must point at a docs file, not at a file for the home folder.
+        assert_eq!(
+            docs(
+                vec![file("cpp.tar.zst", 1)],
+                vec![package("cpp", "cpp.tar.zst", 10)]
+            ),
+            [Problem::DocFileMissing("cpp".to_owned())]
+        );
+        assert_eq!(
+            docs(
+                vec![docs_file("a.tar.zst", 1, 10), docs_file("b.tar.zst", 2, 10)],
+                vec![package("x", "a.tar.zst", 10), package("x", "b.tar.zst", 10)]
+            ),
+            [Problem::DocNameRepeated("x".to_owned())]
+        );
+        assert_eq!(
+            docs(
+                vec![docs_file("a.tar.zst", 1, 10)],
+                vec![package("x", "a.tar.zst", 10), package("y", "a.tar.zst", 10)]
+            ),
+            [Problem::DocFileUnlisted("a.tar.zst".to_owned())]
+        );
+        let many: Vec<_> = (0..=MAX_DOC_PACKAGES)
+            .map(|n| package(&format!("p{n}"), "a.tar.zst", 10))
+            .collect();
+        assert_eq!(
+            docs(vec![docs_file("a.tar.zst", 1, 10)], many).first(),
+            Some(&Problem::TooManyDocs(MAX_DOC_PACKAGES + 1))
+        );
     }
 }

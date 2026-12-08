@@ -1,4 +1,4 @@
-//! Files the admin puts on the contestant's Desktop or in Documents.
+//! Files the admin puts on the contestant's Desktop or in Documents, and documentation archives.
 //!
 //! The bytes sit on the `CKCONFIG` partition under generated names; this list, which is part of the
 //! signed settings, says what each file is called on the stick, where it goes and which bytes it
@@ -16,23 +16,71 @@ pub const MAX_STICK_FILE_NAME_BYTES: usize = 100;
 /// the admin tool may allow less, never more.
 pub const MAX_STICK_FILES_TOTAL_BYTES: u64 = 12 * 1024 * 1024;
 
-/// Where on the contestant's account a file is put.
+/// The largest documentation archive.
+pub const MAX_DOCS_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+
+/// The most documentation packages in one settings file.
+pub const MAX_DOC_PACKAGES: usize = 16;
+
+/// The longest package name: it becomes a folder under `/opt/ck-docs`.
+pub const MAX_DOC_NAME_LENGTH: usize = 64;
+
+/// Where a file is put.
+///
+/// An agent built before `docs` cannot read a settings file that has a `docs` file: write one only
+/// for an image that knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum FileTarget {
     Desktop,
     Documents,
+    /// A documentation archive (`.tar.zst`, at most [`MAX_DOCS_ARCHIVE_BYTES`]) that the agent
+    /// unpacks into `/opt/ck-docs/<name>/`, read-only and never executable. Listed in
+    /// `Settings::docs`, which names it. Not counted in [`MAX_STICK_FILES_TOTAL_BYTES`].
+    Docs,
 }
 
 impl FileTarget {
-    /// The folder in the home directory.
+    /// The folder in the contestant's home directory, or `None` for an archive the agent unpacks
+    /// outside it.
     #[must_use]
-    pub fn folder(self) -> &'static str {
+    pub fn folder(self) -> Option<&'static str> {
         match self {
-            Self::Desktop => "Desktop",
-            Self::Documents => "Documents",
+            Self::Desktop => Some("Desktop"),
+            Self::Documents => Some("Documents"),
+            Self::Docs => None,
         }
     }
+}
+
+/// One documentation package: an archive of `files` with target `docs`, unpacked into
+/// `/opt/ck-docs/<name>/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DocPackage {
+    /// The folder under `/opt/ck-docs`. See [`is_valid_doc_name`].
+    pub name: String,
+    /// The `name` of the entry of `files` that holds the archive.
+    pub file: String,
+    /// Lowercase hex SHA-256 of the archive: the same as its entry in `files`.
+    pub sha256: String,
+    /// In bytes: the same as its entry in `files`.
+    pub size: u64,
+}
+
+/// 1 to [`MAX_DOC_NAME_LENGTH`] lowercase letters, digits, `.`, `_` or `-`, starting with a letter
+/// or digit.
+#[must_use]
+pub fn is_valid_doc_name(name: &str) -> bool {
+    // The name is a folder the agent creates as root: no path, no `..`, no hidden folder.
+    (1..=MAX_DOC_NAME_LENGTH).contains(&name.len())
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && name.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+        })
 }
 
 /// One file for the stick.
@@ -206,6 +254,25 @@ mod tests {
     #[test]
     fn a_checksum_is_64_lowercase_hex_digits() {
         assert!(is_valid_sha256(&"a0".repeat(32)));
+        assert!(is_valid_doc_name("cppreference"));
+        assert!(is_valid_doc_name("python-3.12_en"));
+        for bad in [
+            "",
+            ".hidden",
+            "..",
+            "-x",
+            "a/b",
+            "A",
+            "a b",
+            &"a".repeat(65),
+        ] {
+            assert!(!is_valid_doc_name(bad), "{bad:?}");
+        }
+        assert_eq!(FileTarget::Docs.folder(), None);
+        assert_eq!(
+            serde_json::to_value(FileTarget::Docs).expect("json"),
+            serde_json::json!("docs")
+        );
         assert!(!is_valid_sha256(&"A0".repeat(32)));
         assert!(!is_valid_sha256(&"a".repeat(63)));
         assert!(!is_valid_sha256(&"g".repeat(64)));
