@@ -4,10 +4,11 @@
 use ck_protocol::capability::{MAX_CAPABILITY_LENGTH, is_valid_capability};
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
-    CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH,
-    MAX_STICK_FILE_NAME_BYTES, Settings, SignedCommand, StickId, StickMessage, TeamName,
-    allowed_sites_sha256, is_valid_stick_file_name, is_valid_stored_name, to_proxy_domain,
-    validate_allowed_site, validate_allowed_sites,
+    BootReport, CommandAck, EnrolmentCode, EnrolmentConfig, EvidenceRef, FallbackReport, Heartbeat,
+    HeartbeatReply, MAX_ALLOWED_SITE_LENGTH, MAX_STICK_FILE_NAME_BYTES, PauseReport, QueueGap,
+    SelfTestReport, Settings, SignedCommand, StickId, StickMessage, TeamName, allowed_sites_sha256,
+    is_valid_stick_file_name, is_valid_stored_name, to_proxy_domain, validate_allowed_site,
+    validate_allowed_sites,
 };
 use proptest::prelude::*;
 
@@ -55,6 +56,28 @@ proptest! {
         }
         let _ = serde_json::from_str::<SignedCommand>(&text);
         let _ = serde_json::from_str::<Heartbeat>(&text);
+    }
+
+    #[test]
+    fn hostile_event_payloads_never_panic_parsing_or_validation(text in jsonish()) {
+        if let Ok(report) = serde_json::from_str::<BootReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<SelfTestReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<FallbackReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<PauseReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(item) = serde_json::from_str::<EvidenceRef>(&text) {
+            let _ = item.is_valid();
+        }
+        if let Ok(gap) = serde_json::from_str::<QueueGap>(&text) {
+            let _ = gap.is_valid();
+        }
     }
 
     #[test]

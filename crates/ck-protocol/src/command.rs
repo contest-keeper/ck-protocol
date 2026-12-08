@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::allowed_sites::validate_allowed_sites;
+use crate::capability;
+use crate::event::is_valid_boot_id;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
 use crate::time::Timestamp;
@@ -20,6 +22,15 @@ pub const CLOCK_SKEW_S: i64 = 300;
 pub const MAX_MESSAGE_LENGTH: usize = 500;
 
 const MAX_ID_LENGTH: usize = 64;
+
+/// `resend` asks for fewer than this many events at once.
+pub const MAX_RESEND_SPAN: u64 = 20_000;
+/// The longest `pause`, in minutes.
+pub const MAX_PAUSE_MINUTES: u16 = 120;
+/// The longest `pause` reason, in characters.
+pub const MAX_PAUSE_REASON_LENGTH: usize = 200;
+/// The longest contest window `set_contest_window` may set, in seconds: 14 days.
+pub const MAX_CONTEST_WINDOW_S: i64 = 14 * 24 * 3600;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -66,6 +77,65 @@ pub enum Action {
     SetIdentityRequired {
         mode: IdentityRequired,
     },
+    /// Send again the events `from_seq` to `to_seq` (inclusive) of boot `boot_id` that the Hub is
+    /// missing. Fewer than [`MAX_RESEND_SPAN`] events at once. An event the stick no longer has is
+    /// reported as a `queue_gap` with cause `resend_missing`. Capability `resend`.
+    Resend {
+        boot_id: String,
+        from_seq: u64,
+        to_seq: u64,
+    },
+    /// Run the self-test now and report it as a `self_test` event with trigger `command`.
+    /// Capability `self_test`.
+    SelfTest,
+    /// Pause the contest on this stick for 1 to [`MAX_PAUSE_MINUTES`] minutes: the stick reports
+    /// it with `pause` events. `reason` is shown to the contestant, at most
+    /// [`MAX_PAUSE_REASON_LENGTH`] characters. Capability `pause`.
+    Pause {
+        minutes: u16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// End a pause before its time. Capability `pause`.
+    Resume,
+    /// The contest window in force, in UTC. Wins over the settings' window until newer settings
+    /// arrive. At most [`MAX_CONTEST_WINDOW_S`] long. Capability `countdown`.
+    SetContestWindow {
+        start: Timestamp,
+        end: Timestamp,
+    },
+    /// An organiser's note. The stick appends it to its evidence log and does not show it.
+    /// Capability `evidence`.
+    Note {
+        text: String,
+    },
+}
+
+impl Action {
+    /// The name in [`capability`] a stick must list in its heartbeat before the Hub sends it
+    /// this action. `None` for the actions from before capabilities, which have their own heartbeat
+    /// field (see `docs/commands.md`).
+    #[must_use]
+    pub fn capability(&self) -> Option<&'static str> {
+        match self {
+            Self::Resend { .. } => Some(capability::RESEND),
+            Self::SelfTest => Some(capability::SELF_TEST),
+            Self::Pause { .. } | Self::Resume => Some(capability::PAUSE),
+            Self::SetContestWindow { .. } => Some(capability::COUNTDOWN),
+            Self::Note { .. } => Some(capability::EVIDENCE),
+            Self::Message { .. }
+            | Self::LockScreen
+            | Self::UnlockScreen
+            | Self::Shutdown
+            | Self::Screenshot
+            | Self::StartRecording
+            | Self::StopRecording
+            | Self::SetAllowedSites { .. }
+            | Self::ReplaceAllowedSites { .. }
+            | Self::ResetAllowedSites
+            | Self::SetIdentityRequired { .. } => None,
+        }
+    }
 }
 
 /// The file name of the picture a stick uploads for the screenshot command `command_id`: how the
@@ -73,6 +143,13 @@ pub enum Action {
 #[must_use]
 pub fn screenshot_file(command_id: &str) -> String {
     format!("screenshot-{command_id}.jpg")
+}
+
+/// 1 to 64 letters, digits or `-`: the shape of a command id (the Hub uses a UUID).
+#[must_use]
+pub fn is_valid_command_id(id: &str) -> bool {
+    (1..=MAX_ID_LENGTH).contains(&id.len())
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// 1 to [`MAX_MESSAGE_LENGTH`] characters, no control characters besides line breaks. Holds for
@@ -142,13 +219,33 @@ impl Command {
     }
 
     fn is_well_formed(&self) -> bool {
-        let id_ok = (1..=MAX_ID_LENGTH).contains(&self.id.len())
-            && self
-                .id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-');
+        let id_ok = is_valid_command_id(&self.id);
         let action_ok = match &self.action {
-            Action::Message { text } => is_valid_message_text(text),
+            Action::Message { text } | Action::Note { text } => is_valid_message_text(text),
+            // A wide range would make the stick read and send its whole queue at once.
+            Action::Resend {
+                boot_id,
+                from_seq,
+                to_seq,
+            } => {
+                is_valid_boot_id(boot_id)
+                    && *from_seq >= 1
+                    && to_seq >= from_seq
+                    && to_seq - from_seq < MAX_RESEND_SPAN
+            }
+            // A pause stops the contest clock for one contestant: it stays short and its text
+            // is shown on the stick.
+            Action::Pause { minutes, reason } => {
+                (1..=MAX_PAUSE_MINUTES).contains(minutes)
+                    && reason.as_deref().is_none_or(|r| {
+                        is_valid_message_text(r) && r.chars().count() <= MAX_PAUSE_REASON_LENGTH
+                    })
+            }
+            // The window starts the recorder and closes the fallback: it must be a real window.
+            Action::SetContestWindow { start, end } => {
+                let length = end.as_offset_date_time() - start.as_offset_date_time();
+                end > start && length <= time::Duration::seconds(MAX_CONTEST_WINDOW_S)
+            }
             // A stick must never hand the proxy an entry the Hub would not have signed.
             Action::SetAllowedSites { sites } | Action::ReplaceAllowedSites { sites } => {
                 validate_allowed_sites(sites).is_ok()
@@ -542,5 +639,198 @@ mod tests {
         assert_eq!(old, HeartbeatReply::default());
         // A garbled time is refused rather than read as "no time".
         assert!(serde_json::from_str::<HeartbeatReply>(r#"{"hub_time":"soon"}"#).is_err());
+    }
+
+    fn check(action: Action) -> Result<(), Refusal> {
+        command(action).check(&stick(), at("2026-11-18T10:01:00Z"))
+    }
+
+    #[test]
+    fn the_new_actions_are_written_with_a_type_tag_and_read_back() {
+        let cases = [
+            (
+                Action::Resend {
+                    boot_id: "b-1".into(),
+                    from_seq: 3,
+                    to_seq: 9,
+                },
+                serde_json::json!({"type": "resend", "boot_id": "b-1", "from_seq": 3, "to_seq": 9}),
+            ),
+            (Action::SelfTest, serde_json::json!({"type": "self_test"})),
+            (
+                Action::Pause {
+                    minutes: 10,
+                    reason: None,
+                },
+                serde_json::json!({"type": "pause", "minutes": 10}),
+            ),
+            (
+                Action::Pause {
+                    minutes: 10,
+                    reason: Some("power cut".into()),
+                },
+                serde_json::json!({"type": "pause", "minutes": 10, "reason": "power cut"}),
+            ),
+            (Action::Resume, serde_json::json!({"type": "resume"})),
+            (
+                Action::SetContestWindow {
+                    start: at("2026-12-10T08:00:00Z"),
+                    end: at("2026-12-10T13:00:00Z"),
+                },
+                serde_json::json!({"type": "set_contest_window", "start": "2026-12-10T08:00:00Z", "end": "2026-12-10T13:00:00Z"}),
+            ),
+            (
+                Action::Note {
+                    text: "seen talking".into(),
+                },
+                serde_json::json!({"type": "note", "text": "seen talking"}),
+            ),
+        ];
+        for (action, json) in cases {
+            assert_eq!(serde_json::to_value(&action).expect("json"), json);
+            assert_eq!(
+                serde_json::from_value::<Action>(json).expect("known"),
+                action
+            );
+            assert_eq!(check(action.clone()), Ok(()), "{action:?}");
+        }
+        // A window or a resend without its fields must not read as something else.
+        for bare in ["resend", "set_contest_window", "note", "pause"] {
+            let json = serde_json::json!({ "type": bare });
+            assert!(serde_json::from_value::<Action>(json).is_err(), "{bare}");
+        }
+    }
+
+    #[test]
+    fn every_new_action_needs_its_capability_and_the_old_ones_need_none() {
+        let window = Action::SetContestWindow {
+            start: at("2026-12-10T08:00:00Z"),
+            end: at("2026-12-10T13:00:00Z"),
+        };
+        for (action, name) in [
+            (
+                Action::Resend {
+                    boot_id: "b".into(),
+                    from_seq: 1,
+                    to_seq: 1,
+                },
+                "resend",
+            ),
+            (Action::SelfTest, "self_test"),
+            (
+                Action::Pause {
+                    minutes: 1,
+                    reason: None,
+                },
+                "pause",
+            ),
+            (Action::Resume, "pause"),
+            (window, "countdown"),
+            (Action::Note { text: "x".into() }, "evidence"),
+        ] {
+            assert_eq!(action.capability(), Some(name), "{action:?}");
+            assert!(capability::ALL.contains(&name));
+        }
+        for old in [
+            Action::Message { text: "x".into() },
+            Action::Shutdown,
+            Action::Screenshot,
+            Action::ResetAllowedSites,
+        ] {
+            assert_eq!(old.capability(), None, "{old:?}");
+        }
+    }
+
+    #[test]
+    fn a_resend_outside_its_limits_is_refused() {
+        let resend = |boot_id: &str, from_seq, to_seq| {
+            check(Action::Resend {
+                boot_id: boot_id.into(),
+                from_seq,
+                to_seq,
+            })
+        };
+        assert_eq!(resend("b", 1, MAX_RESEND_SPAN), Ok(()));
+        assert_eq!(resend(&"a".repeat(64), 7, 7), Ok(()));
+        for (boot_id, from_seq, to_seq) in [
+            ("b", 0, 5),
+            ("b", 5, 4),
+            ("b", 1, MAX_RESEND_SPAN + 1),
+            ("b", 1, u64::MAX),
+            ("", 1, 1),
+            ("../b", 1, 1),
+            ("b 1", 1, 1),
+            (&*"a".repeat(65), 1, 1),
+        ] {
+            assert_eq!(
+                resend(boot_id, from_seq, to_seq),
+                Err(Refusal::Malformed),
+                "{boot_id:?} {from_seq} {to_seq}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pause_outside_its_limits_is_refused() {
+        let pause = |minutes, reason: Option<&str>| {
+            check(Action::Pause {
+                minutes,
+                reason: reason.map(Into::into),
+            })
+        };
+        assert_eq!(pause(1, None), Ok(()));
+        assert_eq!(pause(MAX_PAUSE_MINUTES, Some(&"x".repeat(200))), Ok(()));
+        assert_eq!(pause(5, Some("two\nlines")), Ok(()));
+        for (minutes, reason) in [
+            (0, None),
+            (MAX_PAUSE_MINUTES + 1, None),
+            (u16::MAX, None),
+            (5, Some("")),
+            (5, Some(&*"x".repeat(MAX_PAUSE_REASON_LENGTH + 1))),
+            (5, Some("a\u{1b}[31m")),
+            (5, Some("a\u{202e}b")),
+        ] {
+            assert_eq!(
+                pause(minutes, reason),
+                Err(Refusal::Malformed),
+                "{minutes} {reason:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_contest_window_that_is_empty_backwards_or_too_long_is_refused() {
+        let window = |start: &str, end: &str| {
+            check(Action::SetContestWindow {
+                start: at(start),
+                end: at(end),
+            })
+        };
+        assert_eq!(
+            window("2026-12-10T08:00:00Z", "2026-12-24T08:00:00Z"),
+            Ok(())
+        );
+        for (start, end) in [
+            ("2026-12-10T08:00:00Z", "2026-12-10T08:00:00Z"),
+            ("2026-12-10T08:00:00Z", "2026-12-10T07:59:59Z"),
+            ("2026-12-10T08:00:00Z", "2026-12-24T08:00:01Z"),
+            ("0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z"),
+        ] {
+            assert_eq!(window(start, end), Err(Refusal::Malformed), "{start} {end}");
+        }
+    }
+
+    #[test]
+    fn a_note_follows_the_message_text_rules() {
+        let note = |text: &str| check(Action::Note { text: text.into() });
+        assert_eq!(note(&"x".repeat(MAX_MESSAGE_LENGTH)), Ok(()));
+        for bad in [
+            "",
+            &*"x".repeat(MAX_MESSAGE_LENGTH + 1),
+            "a\u{1b}",
+            "a\u{2067}b",
+        ] {
+            assert_eq!(note(bad), Err(Refusal::Malformed), "{bad:?}");
+        }
     }
 }

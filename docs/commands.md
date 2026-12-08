@@ -56,8 +56,13 @@ action = message { text } | lock_screen | unlock_screen | shutdown | screenshot
        | start_recording | stop_recording | set_allowed_sites { sites }
        | replace_allowed_sites { sites } | reset_allowed_sites
        | set_identity_required { mode: none | name | team }
+       | resend { boot_id, from_seq, to_seq } | self_test
+       | pause { minutes, reason? } | resume
+       | set_contest_window { start, end } | note { text }
 SignedCommand { command, signature }
 ```
+
+The last six need a capability (see Capabilities above; `Action::capability` gives the name).
 
 - `id`: 1 to 64 letters, digits or `-`, unique per command (the Hub uses a UUID).
 - `stick_id`: the one stick it is for. A command for another stick is refused.
@@ -150,6 +155,65 @@ Hub sends one command per stick.
   the list must be shown which line cannot be kept before saving, and saving drops it. Reset keeps it.
 - The stick's own traffic (Hub, uploads, clock, connectivity) does not go through the proxy, so a
   replacement cannot cut the stick off from the Hub.
+
+## Asking for lost events again (`resend`)
+
+```
+{"type":"resend","boot_id":"7f1d2c3e-0b4a-4c55-9a64-1d2e3f405162","from_seq":40,"to_seq":57}
+```
+
+Capability `resend`. The Hub sees a hole in a boot's event chain (a gap in `seq`, or an `event_head`
+past the last event it holds) and asks for the events `from_seq` to `to_seq`, inclusive, of that
+boot. The stick sends them again through its normal queue, with their original bytes. An event it no
+longer has becomes a `queue_gap` event with cause `resend_missing`, so the Hub stops asking.
+`Command::check` refuses (`malformed`): `from_seq` 0, `to_seq` before `from_seq`, a range of 20 000
+events or more (`MAX_RESEND_SPAN`; the Hub splits a longer hole), and a `boot_id` that is not 1 to 64
+letters, digits or `-`.
+
+## Self-test on demand (`self_test`)
+
+```
+{"type":"self_test"}
+```
+
+Capability `self_test`. The stick runs its self-test and sends a `self_test` event with trigger
+`command`. The Hub sends it at most once per 5 minutes per stick.
+
+## Approved pause (`pause`, `resume`)
+
+```
+{"type":"pause","minutes":10,"reason":"Power cut in room 2"}
+{"type":"resume"}
+```
+
+Capability `pause`. `minutes` is 1 to 120 (`MAX_PAUSE_MINUTES`). `reason` is optional and shown to
+the contestant: the message text rules, at most 200 characters (`MAX_PAUSE_REASON_LENGTH`). The stick
+sends a `pause` event with state `started` and the command id, and `ended` when `resume` arrives
+(with its id) or the time runs out (without one). `Command::check` refuses 0 minutes, more than 120
+and a reason that breaks the rules.
+
+## Contest window (`set_contest_window`)
+
+```
+{"type":"set_contest_window","start":"2026-12-10T08:00:00Z","end":"2026-12-10T13:00:00Z"}
+```
+
+Capability `countdown`. The window drives what the stick does (when the recorder starts, the
+self-test before the contest, when the network fallback closes), so it comes signed, as a command,
+and never from the unsigned `hub_time`. It wins over the settings' window until newer settings arrive,
+and the agent keeps it across boots. The Hub sends it while the heartbeat's `contest_window_sha256`
+differs from the hash of its own window. `Command::check` refuses a window that ends at or before its
+start, or that is longer than 14 days (`MAX_CONTEST_WINDOW_S`).
+
+## Organiser notes (`note`)
+
+```
+{"type":"note","text":"Seen with a phone at 10:42"}
+```
+
+Capability `evidence`. The stick appends the note to its evidence log and does **not** show it to the
+contestant. The text follows the message rules (1 to 500 characters, no control or direction
+characters besides line breaks).
 
 ## Not in scope
 
