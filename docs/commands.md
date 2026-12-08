@@ -14,6 +14,40 @@ interval (15 s by default), so a command reaches the stick within that time.
 The stick answers with an event of kind `command_ack` (payload: `CommandAck`), sent through the
 normal event queue, so the Hub sees the outcome and stops re-sending that command.
 
+The reply may also carry `hub_time`: the Hub's clock when it answered (RFC 3339, UTC). It is not
+signed, so the stick uses it only for what it displays (the countdown) and to report its clock
+difference as the heartbeat's `clock_offset_ms`. Nothing that decides what the stick does (the
+contest window, a command's lifetime) is taken from it. An older stick ignores the field.
+
+## Capabilities
+
+An agent that cannot parse an action drops the **whole** reply it is in, so no other command in that
+reply runs either. Every action added from now on is therefore behind a capability: a name the stick
+lists in the heartbeat's `capabilities` (module `capability`). The Hub sends such an action only to a
+stick that lists its name. Unknown names are ignored. A list of more than 32 names, or a name that is
+not 1 to 32 characters of `a-z`, `0-9` and `_`, fails `Heartbeat::reports_within_limits`; the Hub
+then treats the stick as having no capability.
+
+| Name | The stick takes |
+|---|---|
+| `resend` | `resend` |
+| `self_test` | `self_test` |
+| `pause` | `pause`, `resume` |
+| `countdown` | `set_contest_window`; it shows the countdown from `hub_time` and the window |
+| `evidence` | `note`; it keeps the evidence log |
+| `session` | no action: it rotates its secret through `/api/v1/stick/session` |
+| `fallback` | no action: it can open the network fallback and reports it |
+
+The actions that came before (`screenshot`, `start_recording`, `set_allowed_sites`, …) keep their
+own heartbeat fields (`screenshot`, `recording_control`, `allowed_sites_sha256`, `firewall`,
+`identity_required`); they do not move to this list.
+
+**Contest window.** The heartbeat's `contest_window_sha256` is `contest_window_sha256(start, end)`:
+the SHA-256, 64 lowercase hex digits, of `"<start>\n<end>"`, both in UTC as `Timestamp` writes them
+(`Z`, 0, 3, 6 or 9 fraction digits), no trailing newline. It is the window in force on the stick:
+the one from the last `set_contest_window`, or else the settings' one. The Hub sends
+`set_contest_window` while the hash differs from its own window's.
+
 ## The command
 
 ```
