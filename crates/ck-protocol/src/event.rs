@@ -332,7 +332,8 @@ pub enum PauseState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PauseReport {
     pub state: PauseState,
-    /// The `pause` or `resume` command that caused it; left out when the pause ran out on its own.
+    /// The `pause` or `resume` command that caused it. Always set for `started`; left out only when
+    /// a pause ran out on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_id: Option<String>,
 }
@@ -340,6 +341,10 @@ pub struct PauseReport {
 impl PauseReport {
     #[must_use]
     pub fn is_valid(&self) -> bool {
+        // Only a pause command starts a pause: a start without one is not an approved pause.
+        if self.state == PauseState::Started && self.command_id.is_none() {
+            return false;
+        }
         // The Hub looks the command up by this id: only the shape it issues.
         self.command_id.as_deref().is_none_or(is_valid_command_id)
     }
@@ -833,7 +838,7 @@ mod tests {
     }
 
     #[test]
-    fn pause_evidence_and_gap_payloads_survive_a_round_trip_and_are_checked() {
+    fn a_pause_report_survives_a_round_trip_and_a_start_needs_its_command() {
         let pause = PauseReport {
             state: PauseState::Started,
             command_id: Some("c-1".into()),
@@ -858,7 +863,16 @@ mod tests {
             };
             assert!(!report.is_valid(), "{bad:?}");
         }
+        assert!(ran_out.is_valid());
+        let unapproved = PauseReport {
+            state: PauseState::Started,
+            command_id: None,
+        };
+        assert!(!unapproved.is_valid());
+    }
 
+    #[test]
+    fn an_evidence_reference_survives_a_round_trip_and_its_size_is_capped() {
         let evidence = EvidenceRef {
             sha256: "ef".repeat(32),
             size: 2048,
@@ -892,7 +906,10 @@ mod tests {
             }
             .is_valid()
         );
+    }
 
+    #[test]
+    fn a_queue_gap_survives_a_round_trip_and_names_a_real_range() {
         let gap = QueueGap {
             boot_id: None,
             from_seq: 5,
