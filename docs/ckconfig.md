@@ -29,7 +29,7 @@ The generic image already has this order (`ck-os/tools/build-image`); nothing ab
   the agent copies a file only when its size and hash match. At most 20 files and 12 MiB in all; the
   partition is 16 MiB and also holds the settings and the wallpaper.
 - A file with target `docs` is a documentation archive (`.tar.zst`, at most 512 MiB each, not counted
-  in the 12 MiB). `settings.docs` (at most 16) names each one: `name` (the folder under
+  in the 12 MiB, but counted in the 20 files). `settings.docs` (at most 16) names each one: `name` (the folder under
   `/opt/ck-docs`, lowercase letters, digits, `.`, `_`, `-`), `file` (the `name` of its `files` entry),
   and the same `sha256` and `size`. Every `docs` file is named by exactly one package. The agent checks
   the archive's contents (no links, `..`, absolute paths, devices or setuid bits) before it unpacks.

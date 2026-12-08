@@ -37,7 +37,8 @@ pub enum FileTarget {
     Documents,
     /// A documentation archive (`.tar.zst`, at most [`MAX_DOCS_ARCHIVE_BYTES`]) that the agent
     /// unpacks into `/opt/ck-docs/<name>/`, read-only and never executable. Listed in
-    /// `Settings::docs`, which names it. Not counted in [`MAX_STICK_FILES_TOTAL_BYTES`].
+    /// `Settings::docs`, which names it. Not counted in [`MAX_STICK_FILES_TOTAL_BYTES`], but counted
+    /// in [`MAX_STICK_FILES`] with the other files.
     Docs,
 }
 
