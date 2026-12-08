@@ -165,10 +165,10 @@ Hub sends one command per stick.
 Capability `resend`. The Hub sees a hole in a boot's event chain (a gap in `seq`, or an `event_head`
 past the last event it holds) and asks for the events `from_seq` to `to_seq`, inclusive, of that
 boot. The stick sends them again through its normal queue, with their original bytes. An event it no
-longer has becomes a `queue_gap` event with cause `resend_missing`, so the Hub stops asking.
-`Command::check` refuses (`malformed`): `from_seq` 0, `to_seq` before `from_seq`, a range of 20 000
-events or more (`MAX_RESEND_SPAN`; the Hub splits a longer hole), and a `boot_id` that is not 1 to 64
-letters, digits or `-`.
+longer has becomes a `queue_gap` event with cause `resend_missing` and the asked `boot_id`, so the
+Hub stops asking. `Command::check` refuses (`malformed`): `from_seq` 0, `to_seq` before `from_seq`,
+more than 20 000 events (`to_seq - from_seq` must be below `MAX_RESEND_SPAN`; the Hub splits a longer
+hole), and a `boot_id` that is not 1 to 64 letters, digits or `-`.
 
 ## Self-test on demand (`self_test`)
 

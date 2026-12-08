@@ -23,7 +23,7 @@ pub const MAX_MESSAGE_LENGTH: usize = 500;
 
 const MAX_ID_LENGTH: usize = 64;
 
-/// `resend` asks for fewer than this many events at once.
+/// `to_seq - from_seq` of a `resend` is below this: at most this many events at once.
 pub const MAX_RESEND_SPAN: u64 = 20_000;
 /// The longest `pause`, in minutes.
 pub const MAX_PAUSE_MINUTES: u16 = 120;
@@ -78,8 +78,8 @@ pub enum Action {
         mode: IdentityRequired,
     },
     /// Send again the events `from_seq` to `to_seq` (inclusive) of boot `boot_id` that the Hub is
-    /// missing. Fewer than [`MAX_RESEND_SPAN`] events at once. An event the stick no longer has is
-    /// reported as a `queue_gap` with cause `resend_missing`. Capability `resend`.
+    /// missing. At most [`MAX_RESEND_SPAN`] events at once. An event the stick no longer has is
+    /// reported as a `queue_gap` with cause `resend_missing` and this `boot_id`. Capability `resend`.
     Resend {
         boot_id: String,
         from_seq: u64,

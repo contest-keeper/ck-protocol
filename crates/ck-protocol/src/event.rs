@@ -340,6 +340,7 @@ pub struct PauseReport {
 impl PauseReport {
     #[must_use]
     pub fn is_valid(&self) -> bool {
+        // The Hub looks the command up by this id: only the shape it issues.
         self.command_id.as_deref().is_none_or(is_valid_command_id)
     }
 }
@@ -367,6 +368,7 @@ pub struct EvidenceRef {
 impl EvidenceRef {
     #[must_use]
     pub fn is_valid(&self) -> bool {
+        // The Hub reserves room for the item it will receive: the size must be a real one.
         is_valid_sha256(&self.sha256) && self.size <= MAX_EVIDENCE_SIZE
     }
 }
@@ -385,19 +387,26 @@ pub enum GapCause {
 }
 
 /// The payload of an event of kind `queue_gap`: the events `from_seq` to `to_seq` (inclusive) of
-/// this boot will never arrive.
+/// boot `boot_id` will never arrive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueueGap {
+    /// The boot the missing events belong to, when it is not the boot of this event: a `resend`
+    /// can ask for the events of an earlier boot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot_id: Option<String>,
     pub from_seq: u64,
     pub to_seq: u64,
     pub cause: GapCause,
 }
 
 impl QueueGap {
-    /// `from_seq` is at least 1 and `to_seq` is not before it.
+    /// `from_seq` is at least 1, `to_seq` is not before it, and `boot_id` has the boot-id shape.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        self.from_seq >= 1 && self.to_seq >= self.from_seq
+        // An empty or backwards range would mark no event, or the wrong ones, as lost.
+        self.from_seq >= 1
+            && self.to_seq >= self.from_seq
+            && self.boot_id.as_deref().is_none_or(is_valid_boot_id)
     }
 }
 
@@ -885,6 +894,7 @@ mod tests {
         );
 
         let gap = QueueGap {
+            boot_id: None,
             from_seq: 5,
             to_seq: 9,
             cause: GapCause::ResendMissing,
@@ -894,6 +904,22 @@ mod tests {
             json!({"from_seq": 5, "to_seq": 9, "cause": "resend_missing"})
         );
         assert!(gap.is_valid());
+        let earlier = QueueGap {
+            boot_id: Some("7f1d2c3e-0b4a-4c55-9a64-1d2e3f405162".into()),
+            ..gap.clone()
+        };
+        assert_eq!(
+            serde_json::to_value(&earlier).expect("json")["boot_id"],
+            "7f1d2c3e-0b4a-4c55-9a64-1d2e3f405162"
+        );
+        assert!(earlier.is_valid());
+        assert!(
+            !QueueGap {
+                boot_id: Some("../b".into()),
+                ..gap.clone()
+            }
+            .is_valid()
+        );
         assert!(
             QueueGap {
                 to_seq: 5,
