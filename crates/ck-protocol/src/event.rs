@@ -447,8 +447,7 @@ pub struct Device {
     pub vendor_product: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// SHA-256 of the device serial or MAC address, salted with the stick ID. Only the format is
-    /// checked here: the payload carries no stick ID, so the Hub cannot tell an unsalted hash.
+    /// SHA-256 of the device serial or MAC address, salted with the stick ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub serial_sha256: Option<String>,
     /// Whether the configured controls allow this device.
@@ -476,8 +475,7 @@ impl Device {
     }
 }
 
-/// The payload of a [`Devices`](EventKind::Devices) event. A Hub built before this kind refuses
-/// the whole event, so a stick sends it only to a Hub known to accept `devices` events.
+/// The payload of a [`Devices`](EventKind::Devices) event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceReport {
     pub trigger: DeviceTrigger,
@@ -497,8 +495,7 @@ impl DeviceReport {
 
 /// SHA-256 of the compact JSON array of devices. Sort by each value in field declaration order,
 /// using byte order for strings, absent values before present ones, and false before true. Write
-/// fields in the same order, omitting absent values, with non-ASCII text written as raw UTF-8
-/// (not `\uXXXX` escapes). The empty inventory hashes as `[]`.
+/// fields in the same order, omitting absent values. The empty inventory hashes as `[]`.
 #[must_use]
 pub fn devices_sha256(devices: &[Device]) -> String {
     let mut sorted: Vec<_> = devices.iter().collect();
