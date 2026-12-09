@@ -1,7 +1,4 @@
-use std::fmt::Write as _;
-
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::command::MAX_CONTEST_WINDOW_S;
 use crate::time::{LocalDateTime, Timestamp};
@@ -61,12 +58,13 @@ impl ContestWindow {
 /// `set_contest_window` while it differs from the hash of its own window.
 #[must_use]
 pub fn contest_window_sha256(start: Timestamp, end: Timestamp) -> String {
-    let digest = Sha256::digest(format!("{start}\n{end}").as_bytes());
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    crate::files::sha256_hex(
+        format!(
+            "{start}
+{end}"
+        )
+        .as_bytes(),
+    )
 }
 
 #[cfg(test)]

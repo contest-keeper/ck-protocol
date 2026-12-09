@@ -1,8 +1,7 @@
 use ck_protocol::capability::{ALL, DEVICES};
-use ck_protocol::event::{MAX_DEVICE_TEXT_LENGTH, MAX_DEVICES};
 use ck_protocol::{
-    DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat, MAX_DEVICES_EVENT_BYTES,
-    devices_sha256,
+    Device, DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat, MAX_DEVICE_TEXT_LENGTH,
+    MAX_DEVICES, MAX_DEVICES_EVENT_BYTES, devices_sha256,
 };
 use serde_json::{Value, json};
 
@@ -172,4 +171,19 @@ fn a_maximal_report_fits_the_devices_event_bound() {
     }))
     .unwrap();
     assert!(event.canonical_bytes().len() < MAX_DEVICES_EVENT_BYTES);
+}
+
+#[test]
+fn the_inventory_hash_covers_every_field_and_writes_utf8_unescaped() {
+    let devices: Vec<Device> = serde_json::from_value(json!([
+        {"bus": "usb", "class": "hid", "vendor_product": "1234:abcd", "name": "Clavier é",
+         "serial_sha256": "ab".repeat(32), "allowed": false, "blocked": true},
+        {"bus": "pci", "class": "network", "allowed": true, "blocked": false}
+    ]))
+    .unwrap();
+    // Python: sha256(json.dumps(sorted_devices, separators=(",", ":"), ensure_ascii=False)).
+    assert_eq!(
+        devices_sha256(&devices),
+        "b9567fe2f92b5776a5c6a7345c14cfe2d74a095d4568550ff85e35e2429183d4"
+    );
 }

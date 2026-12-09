@@ -3,11 +3,8 @@
 //! Every event carries the hash of the one before it in the same boot, so the Hub can see that
 //! an event is missing or was changed. The hash function for the event chain is passed in.
 
-use std::fmt::Write as _;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::command::{is_valid_command_id, is_valid_message_text};
 use crate::files::is_valid_sha256;
@@ -447,7 +444,8 @@ pub struct Device {
     pub vendor_product: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// SHA-256 of the device serial or MAC address, salted with the stick ID.
+    /// SHA-256 of the device serial or MAC address, salted with the stick ID. Only the format is
+    /// checked here: the payload carries no stick ID, so the Hub cannot tell an unsalted hash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub serial_sha256: Option<String>,
     /// Whether the configured controls allow this device.
@@ -475,7 +473,8 @@ impl Device {
     }
 }
 
-/// The payload of a [`Devices`](EventKind::Devices) event.
+/// The payload of a [`Devices`](EventKind::Devices) event. A Hub built before this kind refuses
+/// the whole event, so a stick sends it only to a Hub known to accept `devices` events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceReport {
     pub trigger: DeviceTrigger,
@@ -495,7 +494,8 @@ impl DeviceReport {
 
 /// SHA-256 of the compact JSON array of devices. Sort by each value in field declaration order,
 /// using byte order for strings, absent values before present ones, and false before true. Write
-/// fields in the same order, omitting absent values. The empty inventory hashes as `[]`.
+/// fields in the same order, omitting absent values, with non-ASCII text written as raw UTF-8
+/// (not `\uXXXX` escapes). The empty inventory hashes as `[]`.
 #[must_use]
 pub fn devices_sha256(devices: &[Device]) -> String {
     let mut sorted: Vec<_> = devices.iter().collect();
@@ -511,12 +511,7 @@ pub fn devices_sha256(devices: &[Device]) -> String {
         )
     });
     let encoded = serde_json::to_vec(&sorted).expect("a device inventory always serializes");
-    let digest = Sha256::digest(encoded);
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    crate::files::sha256_hex(&encoded)
 }
 
 /// The `prev_hash` of the first event of a boot.

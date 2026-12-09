@@ -4,7 +4,10 @@
 //! signed settings, says what each file is called on the stick, where it goes and which bytes it
 //! must have. The agent copies a file only when its size and SHA-256 match the list.
 
+use std::fmt::Write as _;
+
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Most files a stick can carry.
 pub const MAX_STICK_FILES: usize = 20;
@@ -156,6 +159,15 @@ fn is_forbidden_in_name(character: char) -> bool {
             character,
             '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'
         )
+}
+
+/// The SHA-256 of `data` as 64 lowercase hex digits.
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(data) {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
 }
 
 /// A SHA-256 as 64 lowercase hex digits.
