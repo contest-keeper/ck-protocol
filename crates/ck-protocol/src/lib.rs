@@ -43,10 +43,11 @@ pub use command::{
 pub use connectivity::{ActiveNetwork, BluetoothDevice, Connectivity, NetworkKind};
 pub use contest::{Contest, ContestWindow, Platform, contest_window_sha256};
 pub use event::{
-    AccountActivity, AccountActivityKind, BootReport, ChainError, Check, ContestRelation, Event,
-    EventKind, EvidenceKind, EvidenceRef, FIRST_PREV_HASH, FallbackReason, FallbackReport,
-    FallbackState, GapCause, NetworkAlert, PauseReport, PauseState, PersonName, QueueGap,
-    SelfTestReport, SelfTestTrigger, StickMessage, TeamName, is_valid_boot_id, verify_chain,
+    AccountActivity, AccountActivityKind, BootReport, ChainError, Check, ContestRelation, Device,
+    DeviceReport, DeviceTrigger, Event, EventKind, EvidenceKind, EvidenceRef, FIRST_PREV_HASH,
+    FallbackReason, FallbackReport, FallbackState, GapCause, NetworkAlert, PauseReport, PauseState,
+    PersonName, QueueGap, SelfTestReport, SelfTestTrigger, StickMessage, TeamName,
+    is_valid_boot_id, verify_chain,
 };
 pub use fallback::{FallbackPolicy, is_public_address};
 pub use files::{

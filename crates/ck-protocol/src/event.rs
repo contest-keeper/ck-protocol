@@ -48,6 +48,8 @@ pub enum EventKind {
     Evidence,
     /// Events the stick knows it cannot send; the payload is a [`QueueGap`].
     QueueGap,
+    /// The stick's device inventory and the state of its controls; the payload is a [`DeviceReport`].
+    Devices,
 }
 
 /// The payload of an event of kind `message`.
@@ -412,6 +414,77 @@ impl QueueGap {
         self.from_seq >= 1
             && self.to_seq >= self.from_seq
             && self.boot_id.as_deref().is_none_or(is_valid_boot_id)
+    }
+}
+
+/// What prompted a device inventory report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum DeviceTrigger {
+    Boot,
+    Change,
+    SelfTest,
+}
+
+/// The most devices the Hub can accept in one report.
+pub const MAX_DEVICES: usize = 128;
+/// The longest device bus, class or name, in characters.
+pub const MAX_DEVICE_TEXT_LENGTH: usize = 80;
+
+/// One device seen by the stick.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub bus: String,
+    pub class: String,
+    /// Two four-digit hexadecimal IDs separated by a colon, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_product: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// SHA-256 of the device serial or MAC address, salted with the stick ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_sha256: Option<String>,
+    /// Whether the configured controls allow this device.
+    pub allowed: bool,
+    /// Whether the device was actually blocked.
+    pub blocked: bool,
+}
+
+impl Device {
+    fn is_valid(&self) -> bool {
+        is_valid_line(&self.bus, MAX_DEVICE_TEXT_LENGTH)
+            && is_valid_line(&self.class, MAX_DEVICE_TEXT_LENGTH)
+            && self.vendor_product.as_deref().is_none_or(|pair| {
+                pair.split_once(':').is_some_and(|(vendor, product)| {
+                    [vendor, product]
+                        .into_iter()
+                        .all(|id| id.len() == 4 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+                })
+            })
+            && self
+                .name
+                .as_deref()
+                .is_none_or(|name| is_valid_line(name, MAX_DEVICE_TEXT_LENGTH))
+            && self.serial_sha256.as_deref().is_none_or(is_valid_sha256)
+    }
+}
+
+/// The payload of a [`Devices`](EventKind::Devices) event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceReport {
+    pub trigger: DeviceTrigger,
+    /// The stick's report of whether the configured device controls are in force.
+    pub policy_in_force: bool,
+    pub devices: Vec<Device>,
+}
+
+impl DeviceReport {
+    /// The stick checks before queueing, and the Hub again before storing the inventory.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        // A report must fit the store, and the Hub displays device names, classes and buses.
+        self.devices.len() <= MAX_DEVICES && self.devices.iter().all(Device::is_valid)
     }
 }
 

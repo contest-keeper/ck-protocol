@@ -1,5 +1,5 @@
 //! The names a stick lists in [`Heartbeat::capabilities`](crate::Heartbeat::capabilities): what it
-//! can take beyond the actions that need no capability.
+//! can report or take beyond the actions that need no capability.
 //!
 //! An agent built before an action cannot parse it and drops the **whole** heartbeat reply it is in
 //! (`docs/commands.md`), so the Hub sends an action only to a stick that lists its name. Unknown
@@ -21,10 +21,12 @@ pub const EVIDENCE: &str = "evidence";
 /// The stick shows the countdown from `HeartbeatReply::hub_time` and the contest window, and takes
 /// `Action::SetContestWindow`.
 pub const COUNTDOWN: &str = "countdown";
+/// The stick reports device inventory and its SHA-256 digest.
+pub const DEVICES: &str = "devices";
 
 /// Every name this crate knows.
-pub const ALL: [&str; 7] = [
-    RESEND, SELF_TEST, PAUSE, SESSION, FALLBACK, EVIDENCE, COUNTDOWN,
+pub const ALL: [&str; 8] = [
+    RESEND, SELF_TEST, PAUSE, SESSION, FALLBACK, EVIDENCE, COUNTDOWN, DEVICES,
 ];
 
 /// A heartbeat lists at most this many names; the Hub refuses a longer list.

@@ -1,0 +1,125 @@
+use ck_protocol::capability::{ALL, DEVICES};
+use ck_protocol::{DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat};
+use serde_json::{Value, json};
+
+const OLD_HEARTBEAT: &str = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+
+#[test]
+fn device_heartbeat_round_trips_and_refuses_bad_hashes() {
+    let mut json: Value = serde_json::from_str(OLD_HEARTBEAT).unwrap();
+    assert!(ALL.contains(&DEVICES));
+    assert_eq!(DEVICES, "devices");
+    json["capabilities"] = json!([DEVICES]);
+    json["devices_sha256"] = json!("ab".repeat(32));
+    let heartbeat: Heartbeat = serde_json::from_value(json.clone()).unwrap();
+    assert!(heartbeat.reports_within_limits());
+    assert_eq!(serde_json::to_value(heartbeat).unwrap(), json);
+
+    for bad in [
+        "",
+        "aa",
+        &"ab".repeat(33),
+        &"AB".repeat(32),
+        &"xy".repeat(32),
+    ] {
+        json["devices_sha256"] = json!(bad);
+        let heartbeat: Heartbeat = serde_json::from_value(json.clone()).unwrap();
+        assert!(!heartbeat.reports_within_limits(), "{bad:?}");
+    }
+}
+
+#[test]
+fn devices_event_round_trips() {
+    let json = json!({
+        "stick_id": "03c9f556",
+        "boot_id": "b",
+        "seq": 1,
+        "prev_hash": "",
+        "sent_at": "2026-11-10T09:30:00Z",
+        "kind": "devices",
+        "payload": {
+            "trigger": "selftest",
+            "policy_in_force": true,
+            "devices": [{
+                "bus": "usb",
+                "class": "hid",
+                "vendor_product": "1234:abcd",
+                "name": "Keyboard",
+                "serial_sha256": "ab".repeat(32),
+                "allowed": false,
+                "blocked": true
+            }]
+        }
+    });
+    let event: Event = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(event.kind, EventKind::Devices);
+    let report: DeviceReport = serde_json::from_value(event.payload.clone()).unwrap();
+    assert_eq!(report.trigger, DeviceTrigger::SelfTest);
+    assert!(report.is_valid());
+    assert_eq!(serde_json::to_value(report).unwrap(), json["payload"]);
+    assert_eq!(serde_json::to_value(event).unwrap(), json);
+}
+
+fn report() -> Value {
+    json!({
+        "trigger": "change",
+        "policy_in_force": false,
+        "devices": [{"bus": "pci", "class": "network", "allowed": true, "blocked": false}]
+    })
+}
+
+#[test]
+fn the_device_count_is_bounded_and_unknown_details_are_omitted() {
+    let mut json = report();
+    let device = json["devices"][0].clone();
+    for count in [0, 128, 129] {
+        json["devices"] = json!(vec![device.clone(); count]);
+        let report: DeviceReport = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(report.is_valid(), count <= 128);
+        assert_eq!(serde_json::to_value(report).unwrap(), json);
+    }
+}
+
+#[test]
+fn device_text_and_identifiers_are_bounded() {
+    let mut json = report();
+    let longest = "é".repeat(80);
+    for field in ["bus", "class", "name"] {
+        json["devices"][0][field] = json!(longest);
+    }
+    let report: DeviceReport = serde_json::from_value(json.clone()).unwrap();
+    assert!(report.is_valid());
+
+    for (field, bad_values) in [
+        ("bus", ["", &"x".repeat(81), "usb\n", "usb\u{202e}"]),
+        ("class", ["", &"x".repeat(81), "hid\n", "hid\u{202e}"]),
+        ("name", ["", &"é".repeat(81), "name\n", "name\u{202e}"]),
+        (
+            "vendor_product",
+            ["1234", "1234:xyz0", "123:abcd", "1234:abcde"],
+        ),
+        (
+            "serial_sha256",
+            ["serial-1234", "AA", &"AB".repeat(32), &"xy".repeat(32)],
+        ),
+    ] {
+        for bad in bad_values {
+            let mut json = json.clone();
+            json["devices"][0][field] = json!(bad);
+            let report: DeviceReport = serde_json::from_value(json).unwrap();
+            assert!(!report.is_valid(), "{field}: {bad:?}");
+        }
+    }
+}
+
+#[test]
+fn only_known_device_triggers_are_accepted() {
+    let mut json = report();
+    for trigger in ["boot", "change", "selftest"] {
+        json["trigger"] = json!(trigger);
+        let report: DeviceReport = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(report).unwrap(), json);
+    }
+    json["trigger"] = json!("command");
+    assert!(serde_json::from_value::<DeviceReport>(json).is_err());
+}
