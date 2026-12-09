@@ -3,11 +3,8 @@
 //! Every event carries the hash of the one before it in the same boot, so the Hub can see that
 //! an event is missing or was changed. The hash function for the event chain is passed in.
 
-use std::fmt::Write as _;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::command::{is_valid_command_id, is_valid_message_text};
 use crate::files::is_valid_sha256;
@@ -511,12 +508,7 @@ pub fn devices_sha256(devices: &[Device]) -> String {
         )
     });
     let encoded = serde_json::to_vec(&sorted).expect("a device inventory always serializes");
-    let digest = Sha256::digest(encoded);
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    crate::files::sha256_hex(&encoded)
 }
 
 /// The `prev_hash` of the first event of a boot.

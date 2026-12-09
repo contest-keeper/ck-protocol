@@ -9,10 +9,6 @@
 //! What counts as a public suffix comes from the `psl` crate (the Public Suffix List, both sections),
 //! so the check is only as new as the revision of this crate that a program pins.
 
-use std::fmt::Write as _;
-
-use sha2::{Digest, Sha256};
-
 /// The most entries one list may have.
 pub const MAX_ALLOWED_SITES: usize = 200;
 
@@ -168,12 +164,14 @@ pub fn allowed_sites_sha256(sites: &[String]) -> String {
     let mut sorted: Vec<&str> = sites.iter().map(String::as_str).collect();
     sorted.sort_unstable();
     sorted.dedup();
-    let digest = Sha256::digest(sorted.join("\n").as_bytes());
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    crate::files::sha256_hex(
+        sorted
+            .join(
+                "
+",
+            )
+            .as_bytes(),
+    )
 }
 
 #[cfg(test)]
