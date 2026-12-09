@@ -433,6 +433,9 @@ pub enum DeviceTrigger {
 pub const MAX_DEVICES: usize = 128;
 /// The longest device bus, class or name, in characters.
 pub const MAX_DEVICE_TEXT_LENGTH: usize = 80;
+/// The most bytes the Hub accepts for one signed `devices` event body; heartbeats and older event
+/// kinds keep the smaller 64 KiB bound. The count and text limits keep a valid report under it.
+pub const MAX_DEVICES_EVENT_BYTES: usize = 160 * 1024;
 
 /// One device seen by the stick.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
