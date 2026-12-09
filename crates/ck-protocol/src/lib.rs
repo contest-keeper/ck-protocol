@@ -46,7 +46,7 @@ pub use event::{
     AccountActivity, AccountActivityKind, BootReport, ChainError, Check, ContestRelation, Device,
     DeviceReport, DeviceTrigger, Event, EventKind, EvidenceKind, EvidenceRef, FIRST_PREV_HASH,
     FallbackReason, FallbackReport, FallbackState, GapCause, NetworkAlert, PauseReport, PauseState,
-    PersonName, QueueGap, SelfTestReport, SelfTestTrigger, StickMessage, TeamName,
+    PersonName, QueueGap, SelfTestReport, SelfTestTrigger, StickMessage, TeamName, devices_sha256,
     is_valid_boot_id, verify_chain,
 };
 pub use fallback::{FallbackPolicy, is_public_address};

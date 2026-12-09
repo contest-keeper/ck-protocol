@@ -1,5 +1,5 @@
 use ck_protocol::capability::{ALL, DEVICES};
-use ck_protocol::{DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat};
+use ck_protocol::{DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat, devices_sha256};
 use serde_json::{Value, json};
 
 const OLD_HEARTBEAT: &str = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
@@ -122,4 +122,25 @@ fn only_known_device_triggers_are_accepted() {
     }
     json["trigger"] = json!("command");
     assert!(serde_json::from_value::<DeviceReport>(json).is_err());
+}
+
+#[test]
+fn the_inventory_hash_ignores_order_and_tracks_device_state() {
+    let report: DeviceReport = serde_json::from_value(report()).unwrap();
+    let mut devices = report.devices;
+    let mut blocked = devices[0].clone();
+    blocked.allowed = false;
+    blocked.blocked = true;
+    devices.push(blocked);
+
+    let digest = devices_sha256(&devices);
+    // SHA-256 of [{"bus":"pci","class":"network","allowed":false,"blocked":true},{"bus":"pci","class":"network","allowed":true,"blocked":false}].
+    assert_eq!(
+        digest,
+        "e23fe693269ecd0668273d3e20a7d11f83b7c4fe9c4a62bc6113f9a0a54d9c27"
+    );
+    devices.reverse();
+    assert_eq!(devices_sha256(&devices), digest);
+    devices[0].blocked = false;
+    assert_ne!(devices_sha256(&devices), digest);
 }

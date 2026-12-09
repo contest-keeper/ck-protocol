@@ -195,8 +195,8 @@ pub struct Heartbeat {
     /// arrived minus that reply's `hub_time`. Left out until a reply carried `hub_time`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_offset_ms: Option<i64>,
-    /// SHA-256 of the stick's sorted device inventory, used to spot an unreported change.
-    /// Left out by a stick that does not report its devices.
+    /// [`devices_sha256`](crate::devices_sha256) of the inventory, used to spot an unreported
+    /// change. Left out by a stick that does not report its devices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices_sha256: Option<String>,
 }

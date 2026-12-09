@@ -1,11 +1,13 @@
 //! What a stick reports besides heartbeats: a login, a submission, a batch of network activity.
 //!
 //! Every event carries the hash of the one before it in the same boot, so the Hub can see that
-//! an event is missing or was changed. This crate holds only the data and the check; the hash
-//! function is passed in, because hashing belongs to `ck-crypto`.
+//! an event is missing or was changed. The hash function for the event chain is passed in.
+
+use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::command::{is_valid_command_id, is_valid_message_text};
 use crate::files::is_valid_sha256;
@@ -486,6 +488,32 @@ impl DeviceReport {
         // A report must fit the store, and the Hub displays device names, classes and buses.
         self.devices.len() <= MAX_DEVICES && self.devices.iter().all(Device::is_valid)
     }
+}
+
+/// SHA-256 of the compact JSON array of devices. Sort by each value in field declaration order,
+/// using byte order for strings, absent values before present ones, and false before true. Write
+/// fields in the same order, omitting absent values. The empty inventory hashes as `[]`.
+#[must_use]
+pub fn devices_sha256(devices: &[Device]) -> String {
+    let mut sorted: Vec<_> = devices.iter().collect();
+    sorted.sort_unstable_by_key(|&device| {
+        (
+            device.bus.as_str(),
+            device.class.as_str(),
+            device.vendor_product.as_deref(),
+            device.name.as_deref(),
+            device.serial_sha256.as_deref(),
+            device.allowed,
+            device.blocked,
+        )
+    });
+    let encoded = serde_json::to_vec(&sorted).expect("a device inventory always serializes");
+    let digest = Sha256::digest(encoded);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
 }
 
 /// The `prev_hash` of the first event of a boot.
