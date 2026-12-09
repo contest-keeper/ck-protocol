@@ -173,9 +173,9 @@ pub struct Heartbeat {
     /// does not report them. A Hub built before this field ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connectivity: Option<Connectivity>,
-    /// What the stick can take beyond the actions that need no capability, by the names in
-    /// [`capability`](crate::capability). The Hub sends an action that needs one only to a stick
-    /// that lists it. Unknown names are ignored. Left out while empty.
+    /// What the stick can take or report, by the names in [`capability`](crate::capability).
+    /// The Hub sends an action that needs a capability only to a stick that lists it.
+    /// Unknown names are ignored. Left out while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capabilities: Vec<String>,
     /// [`contest_window_sha256`](crate::contest_window_sha256) of the contest window in force on
@@ -195,13 +195,16 @@ pub struct Heartbeat {
     /// arrived minus that reply's `hub_time`. Left out until a reply carried `hub_time`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_offset_ms: Option<i64>,
+    /// [`devices_sha256`](crate::devices_sha256) of the inventory, used to spot an unreported
+    /// change. Left out by a stick that does not report its devices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_sha256: Option<String>,
 }
 
 impl Heartbeat {
-    /// Whether `capabilities` and `contest_window_sha256` are well formed: at most
-    /// [`MAX_CAPABILITIES`](crate::capability::MAX_CAPABILITIES) valid names, and a hash of 64
-    /// lowercase hex digits. A Hub that finds them not well formed treats the stick as having no
-    /// capability and no window, so it sends it nothing that needs one.
+    /// Whether the capability list and optional contest-window and device inventory digests are
+    /// well formed. The list has at most [`MAX_CAPABILITIES`](crate::capability::MAX_CAPABILITIES)
+    /// valid names, and each digest has 64 lowercase hex digits.
     #[must_use]
     pub fn reports_within_limits(&self) -> bool {
         is_valid_capability_list(&self.capabilities)
@@ -209,6 +212,7 @@ impl Heartbeat {
                 .contest_window_sha256
                 .as_deref()
                 .is_none_or(is_valid_sha256)
+            && self.devices_sha256.as_deref().is_none_or(is_valid_sha256)
     }
 }
 
@@ -250,6 +254,7 @@ mod tests {
             queue: None,
             protection: None,
             clock_offset_ms: None,
+            devices_sha256: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
         assert_eq!(json["sent_at"], "2026-11-10T09:30:00Z");
@@ -406,6 +411,7 @@ mod tests {
         assert_eq!(parsed.queue, None);
         assert_eq!(parsed.protection, None);
         assert_eq!(parsed.clock_offset_ms, None);
+        assert_eq!(parsed.devices_sha256, None);
         assert!(parsed.reports_within_limits());
         assert_eq!(serde_json::to_string(&parsed).expect("json"), OLD);
     }

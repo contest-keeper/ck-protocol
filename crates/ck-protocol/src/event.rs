@@ -1,11 +1,13 @@
 //! What a stick reports besides heartbeats: a login, a submission, a batch of network activity.
 //!
 //! Every event carries the hash of the one before it in the same boot, so the Hub can see that
-//! an event is missing or was changed. This crate holds only the data and the check; the hash
-//! function is passed in, because hashing belongs to `ck-crypto`.
+//! an event is missing or was changed. The hash function for the event chain is passed in.
+
+use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::command::{is_valid_command_id, is_valid_message_text};
 use crate::files::is_valid_sha256;
@@ -48,6 +50,8 @@ pub enum EventKind {
     Evidence,
     /// Events the stick knows it cannot send; the payload is a [`QueueGap`].
     QueueGap,
+    /// The stick's device inventory and the state of its controls; the payload is a [`DeviceReport`].
+    Devices,
 }
 
 /// The payload of an event of kind `message`.
@@ -413,6 +417,103 @@ impl QueueGap {
             && self.to_seq >= self.from_seq
             && self.boot_id.as_deref().is_none_or(is_valid_boot_id)
     }
+}
+
+/// What prompted a device inventory report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum DeviceTrigger {
+    Boot,
+    Change,
+    SelfTest,
+}
+
+/// The most devices the Hub can accept in one report.
+pub const MAX_DEVICES: usize = 128;
+/// The longest device bus, class or name, in characters.
+pub const MAX_DEVICE_TEXT_LENGTH: usize = 80;
+
+/// One device seen by the stick.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub bus: String,
+    pub class: String,
+    /// Two four-digit hexadecimal IDs separated by a colon, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_product: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// SHA-256 of the device serial or MAC address, salted with the stick ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_sha256: Option<String>,
+    /// Whether the configured controls allow this device.
+    pub allowed: bool,
+    /// Whether the device was actually blocked.
+    pub blocked: bool,
+}
+
+impl Device {
+    fn is_valid(&self) -> bool {
+        is_valid_line(&self.bus, MAX_DEVICE_TEXT_LENGTH)
+            && is_valid_line(&self.class, MAX_DEVICE_TEXT_LENGTH)
+            && self.vendor_product.as_deref().is_none_or(|pair| {
+                pair.split_once(':').is_some_and(|(vendor, product)| {
+                    [vendor, product]
+                        .into_iter()
+                        .all(|id| id.len() == 4 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+                })
+            })
+            && self
+                .name
+                .as_deref()
+                .is_none_or(|name| is_valid_line(name, MAX_DEVICE_TEXT_LENGTH))
+            && self.serial_sha256.as_deref().is_none_or(is_valid_sha256)
+    }
+}
+
+/// The payload of a [`Devices`](EventKind::Devices) event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceReport {
+    pub trigger: DeviceTrigger,
+    /// The stick's report of whether the configured device controls are in force.
+    pub policy_in_force: bool,
+    pub devices: Vec<Device>,
+}
+
+impl DeviceReport {
+    /// The stick checks before queueing, and the Hub again before storing the inventory.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        // A report must fit the store, and the Hub displays device names, classes and buses.
+        self.devices.len() <= MAX_DEVICES && self.devices.iter().all(Device::is_valid)
+    }
+}
+
+/// SHA-256 of the compact JSON array of devices. Sort by each value in field declaration order,
+/// using byte order for strings, absent values before present ones, and false before true. Write
+/// fields in the same order, omitting absent values. The empty inventory hashes as `[]`.
+#[must_use]
+pub fn devices_sha256(devices: &[Device]) -> String {
+    let mut sorted: Vec<_> = devices.iter().collect();
+    sorted.sort_unstable_by_key(|&device| {
+        (
+            device.bus.as_str(),
+            device.class.as_str(),
+            device.vendor_product.as_deref(),
+            device.name.as_deref(),
+            device.serial_sha256.as_deref(),
+            device.allowed,
+            device.blocked,
+        )
+    });
+    let encoded = serde_json::to_vec(&sorted).expect("a device inventory always serializes");
+    let digest = Sha256::digest(encoded);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
 }
 
 /// The `prev_hash` of the first event of a boot.
