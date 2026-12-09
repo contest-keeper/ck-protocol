@@ -1,7 +1,7 @@
 use ck_protocol::capability::{ALL, DEVICES};
 use ck_protocol::event::{MAX_DEVICE_TEXT_LENGTH, MAX_DEVICES};
 use ck_protocol::{
-    DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat, MAX_DEVICES, MAX_DEVICES_EVENT_BYTES,
+    DeviceReport, DeviceTrigger, Event, EventKind, Heartbeat, MAX_DEVICES_EVENT_BYTES,
     devices_sha256,
 };
 use serde_json::{Value, json};
