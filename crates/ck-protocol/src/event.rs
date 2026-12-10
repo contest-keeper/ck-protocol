@@ -517,6 +517,13 @@ pub fn devices_sha256(devices: &[Device]) -> String {
 /// The `prev_hash` of the first event of a boot.
 pub const FIRST_PREV_HASH: &str = "";
 
+/// The body of the Hub's 409 answer to an event it already holds. The agent matches it exactly to
+/// tell a resend from a real conflict, so both sides must build it here.
+#[must_use]
+pub fn duplicate_event_body(seq: u64) -> String {
+    format!("event {seq} was already received")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub stick_id: StickId,
@@ -613,6 +620,11 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn duplicate_event_body_is_the_wire_text() {
+        assert_eq!(duplicate_event_body(7), "event 7 was already received");
+    }
 
     /// A stand-in for SHA-256 that is enough to tell events apart.
     fn hash(bytes: &[u8]) -> String {
