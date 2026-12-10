@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/contest-keeper/ck-protocol/compare/v0.10.0...v0.11.0) (2026-12-10)
+
+
+### Features
+
+* add device inventory protocol ([#103](https://github.com/contest-keeper/ck-protocol/issues/103)) ([777fff5](https://github.com/contest-keeper/ck-protocol/commit/777fff5abe7dfe4ef6ac717069484f319849c90c))
+* add notice_language to the stick settings ([#108](https://github.com/contest-keeper/ck-protocol/issues/108)) ([116cdda](https://github.com/contest-keeper/ck-protocol/commit/116cddac95ad05ff45d553666905422bbab13d96))
+* add the devices event size bound ([#106](https://github.com/contest-keeper/ck-protocol/issues/106)) ([22c1adb](https://github.com/contest-keeper/ck-protocol/commit/22c1adbac076b72aa9de7a2ed9aa95b12383b92c))
+* add the duplicate event message to the protocol crate ([#110](https://github.com/contest-keeper/ck-protocol/issues/110)) ([0d22159](https://github.com/contest-keeper/ck-protocol/commit/0d2215922bbc0d8737cefba0ffde463188616070))
+
+
+### Bug Fixes
+
+* hide the boot nonce from SessionReply debug output ([#109](https://github.com/contest-keeper/ck-protocol/issues/109)) ([fe1042f](https://github.com/contest-keeper/ck-protocol/commit/fe1042f40be6b36dc5983147e9bf8a5a0961f55f))
+* update the yanked serde resolution ([#104](https://github.com/contest-keeper/ck-protocol/issues/104)) ([12fcdb8](https://github.com/contest-keeper/ck-protocol/commit/12fcdb8658ce50efea4e73d869df2a0e98a34cf6))
+
 ## [0.10.0](https://github.com/contest-keeper/ck-protocol/compare/v0.9.0...v0.10.0) (2026-12-08)
 
 
