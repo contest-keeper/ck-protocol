@@ -98,6 +98,10 @@ pub struct Settings {
     /// Shown on the login screen: what is recorded and why. At most 2 000 characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub privacy_notice: Option<String>,
+    /// The language the stick shows the notice and the how-to in first: a lowercase BCP 47
+    /// primary tag such as `ro`, 2 or 3 letters. Left out means English.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice_language: Option<String>,
     /// Days the stick keeps evidence and encrypted recordings, 30 to 365. Left out means the
     /// stick's own age rule.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -129,6 +133,7 @@ impl Default for Settings {
             hub_pins: Vec::new(),
             fallback: None,
             privacy_notice: None,
+            notice_language: None,
             retention_days: None,
             docs: Vec::new(),
         }
@@ -444,6 +449,19 @@ mod tests {
     }
 
     #[test]
+    fn a_reader_ignores_settings_it_does_not_know() {
+        // What an older reader does with a file from a newer writer: the new key is dropped.
+        let newer = SAMPLE.replace(
+            "\"team\"",
+            "\"notice_language\": \"ro\", \"from_a_newer_writer\": 1, \"team\"",
+        );
+        let config: StickConfig = serde_json::from_str(&newer).expect("unknown keys are ignored");
+        let written = serde_json::to_value(&config).expect("serializes");
+        assert!(written.get("from_a_newer_writer").is_none());
+        assert_eq!(config.settings.notice_language.as_deref(), Some("ro"));
+    }
+
+    #[test]
     fn the_new_settings_are_left_out_while_unset_and_survive_a_round_trip() {
         let config: StickConfig = serde_json::from_str(SAMPLE).expect("valid file");
         let written = serde_json::to_value(&config).expect("serializes");
@@ -453,6 +471,7 @@ mod tests {
             "hub_pins",
             "fallback",
             "privacy_notice",
+            "notice_language",
             "retention_days",
             "docs",
         ] {
@@ -470,6 +489,7 @@ mod tests {
             "hub_pins": ["diFrl2knkd+hZ33dSQ2LacRZxLySXKUnJeiLdM79VWI="],
             "fallback": {"enabled": true, "after_s": 120, "resolvers": ["1.1.1.1"]},
             "privacy_notice": "We record the screen.",
+            "notice_language": "ro",
             "retention_days": 90,
             "docs": [{"name": "cppreference", "file": "cpp.tar.zst", "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "size": 10}],
             "files": [{"name": "cpp.tar.zst", "target": "docs", "stored": "file-1", "size": 10, "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}],
@@ -477,6 +497,7 @@ mod tests {
         );
         let config: StickConfig = serde_json::from_str(&set).expect("valid file");
         assert_eq!(config.settings.retention_days, Some(90));
+        assert_eq!(config.settings.notice_language.as_deref(), Some("ro"));
         assert_eq!(config.settings.docs[0].name, "cppreference");
         assert_eq!(
             config.settings.contest_window.map(|w| w.sha256()),
