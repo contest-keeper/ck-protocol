@@ -47,8 +47,8 @@ pub use event::{
     DeviceReport, DeviceTrigger, Event, EventKind, EvidenceKind, EvidenceRef, FIRST_PREV_HASH,
     FallbackReason, FallbackReport, FallbackState, GapCause, MAX_DEVICE_TEXT_LENGTH, MAX_DEVICES,
     MAX_DEVICES_EVENT_BYTES, NetworkAlert, PauseReport, PauseState, PersonName, QueueGap,
-    SelfTestReport, SelfTestTrigger, StickMessage, TeamName, devices_sha256, is_valid_boot_id,
-    verify_chain,
+    SelfTestReport, SelfTestTrigger, StickMessage, TeamName, devices_sha256, duplicate_event_body,
+    is_valid_boot_id, verify_chain,
 };
 pub use fallback::{FallbackPolicy, is_public_address};
 pub use files::{
