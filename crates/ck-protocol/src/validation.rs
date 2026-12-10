@@ -138,6 +138,8 @@ pub enum Problem {
         "the privacy notice must be 1 to {MAX_PRIVACY_NOTICE_LENGTH} characters, without control characters besides line breaks"
     )]
     PrivacyNoticeInvalid,
+    #[error("the notice language must be a lowercase language code of 2 or 3 letters, not {0:?}")]
+    NoticeLanguageInvalid(String),
     #[error("the retention must be {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS} days, not {0}")]
     RetentionDaysOutOfRange(u16),
     #[error("a stick can carry {MAX_DOC_PACKAGES} documentation packages at most, not {0}")]
@@ -273,6 +275,11 @@ impl Settings {
         {
             problems.push(Problem::PrivacyNoticeInvalid);
         }
+        if let Some(code) = &self.notice_language
+            && !is_valid_language_code(code)
+        {
+            problems.push(Problem::NoticeLanguageInvalid(code.clone()));
+        }
         // Too short loses evidence a contest still needs; too long keeps personal data past need.
         if let Some(days) = self.retention_days
             && !(MIN_RETENTION_DAYS..=MAX_RETENTION_DAYS).contains(&days)
@@ -340,6 +347,11 @@ fn is_valid_privacy_notice(text: &str) -> bool {
     (1..=MAX_PRIVACY_NOTICE_LENGTH).contains(&text.chars().count())
         && !text.chars().any(|c| c.is_control() && c != '\n')
         && !has_direction_control(text)
+}
+
+/// 2 or 3 lowercase ASCII letters, a BCP 47 primary language tag.
+fn is_valid_language_code(code: &str) -> bool {
+    matches!(code.len(), 2 | 3) && code.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 /// Every package names one `docs` file with its size and checksum, and every `docs` file is
@@ -989,6 +1001,21 @@ mod tests {
             "a\u{202e}b",
         ] {
             assert_eq!(notice(bad), [Problem::PrivacyNoticeInvalid], "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_notice_language_is_a_short_lowercase_code() {
+        let language = |code: &str| problems_with(|s| s.notice_language = Some(code.to_owned()));
+        for good in ["en", "ro", "fil"] {
+            assert_eq!(language(good), NO_PROBLEMS, "{good}");
+        }
+        for bad in ["", "e", "EN", "En", "ro-RO", "română", "e1", "abcd", " en"] {
+            assert_eq!(
+                language(bad),
+                [Problem::NoticeLanguageInvalid(bad.to_owned())],
+                "{bad:?}"
+            );
         }
     }
 

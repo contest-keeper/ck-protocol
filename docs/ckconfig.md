@@ -49,6 +49,7 @@ its signature. `Settings::validate` checks each only when it is set.
 | `hub_pins` | at most 4, each the base64 SHA-256 of a `SubjectPublicKeyInfo` (44 characters, canonical), no repeats. Empty means no pinning. |
 | `fallback` `{enabled, after_s, resolvers}` | `after_s` 60 to 600; at most 4 resolvers, public addresses only. Absent means off. |
 | `privacy_notice` | 1 to 2 000 characters, line breaks allowed, no other control or direction characters. |
+| `notice_language` | 2 or 3 lowercase ASCII letters (BCP 47 primary tag such as `en`, `ro`): the language the stick shows the notice and how-to in first. Absent means English. |
 | `retention_days` | 30 to 365. Absent means the stick's own age rule. Unlike `recording.retention_days`, it covers evidence too. |
 | `docs` | see above. |
 - Empty on the generic image: a fresh image has the file system and no `config.json`. The agent then
