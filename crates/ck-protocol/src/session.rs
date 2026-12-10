@@ -102,7 +102,7 @@ impl SessionRequest {
 }
 
 /// The Hub's answer to a [`SessionRequest`]. Sent only over TLS, and never logged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionReply {
     /// Replaces the secret the request was signed with. The stick writes it atomically before it
     /// uses it. It does not replace the token in `config.json`, which is signed with the settings.
@@ -112,6 +112,17 @@ pub struct SessionReply {
     /// in RAM: no disk ever holds it.
     pub boot_nonce: String,
     pub hub_time: Timestamp,
+}
+
+impl std::fmt::Debug for SessionReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionReply")
+            .field("next_secret", &self.next_secret)
+            .field("next_secret_id", &self.next_secret_id)
+            .field("boot_nonce", &"<redacted>")
+            .field("hub_time", &self.hub_time)
+            .finish()
+    }
 }
 
 impl SessionReply {
@@ -275,6 +286,14 @@ mod tests {
         for reply in bad {
             assert!(!reply.is_valid(), "{:?}", reply.next_secret_id);
         }
+    }
+
+    #[test]
+    fn debug_output_hides_the_secret_and_the_boot_nonce() {
+        let shown = format!("{:?}", reply());
+        assert!(!shown.contains(NONCE), "{shown}");
+        assert!(!shown.contains(SECRET), "{shown}");
+        assert!(shown.contains("s-2"), "{shown}");
     }
 
     #[test]
