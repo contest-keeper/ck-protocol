@@ -12,6 +12,24 @@ pub struct Wifi {
     /// Left out for an open network.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<WifiPassword>,
+    /// How the network is secured. Left out in old files: the stick then treats it as WPA2 personal
+    /// (or open when there is no password).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<WifiSecurity>,
+    /// The network does not broadcast its name, so the stick must probe for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+/// The security type of a [`Wifi`] network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WifiSecurity {
+    Open,
+    WpaPsk,
+    Wpa3Sae,
+    /// 802.1X networks can be reported (so Forge can show them) but the stick cannot join them.
+    WpaEnterprise,
 }
 
 /// The Wi-Fi password. It has no `Display` and its `Debug` hides the value, so it cannot reach a
@@ -68,6 +86,8 @@ mod tests {
         let wifi = Wifi {
             ssid: "venue".to_owned(),
             password: Some(WifiPassword::new("super-secret-pass")),
+            security: None,
+            hidden: false,
         };
         let shown = format!("{wifi:?}");
         assert!(!shown.contains("super-secret-pass"));
@@ -90,6 +110,8 @@ mod tests {
         let wifi = Wifi {
             ssid: "venue".into(),
             password: Some(WifiPassword::new(placeholder)),
+            security: None,
+            hidden: false,
         };
         let json = serde_json::to_string(&wifi).expect("json");
         let back: Wifi = serde_json::from_str(&json).expect("valid");
@@ -99,6 +121,28 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&json).expect("valid"),
             serde_json::json!({ "ssid": "venue", "password": placeholder })
         );
+    }
+
+    #[test]
+    fn security_and_hidden_are_optional_and_named_in_the_file() {
+        let wifi: Wifi = serde_json::from_str(
+            r#"{"ssid":"v","password":"12345678","security":"wpa3_sae","hidden":true}"#,
+        )
+        .expect("valid");
+        assert_eq!(wifi.security, Some(WifiSecurity::Wpa3Sae));
+        assert!(wifi.hidden);
+        let json = serde_json::to_value(&wifi).expect("json");
+        assert_eq!(json["security"], "wpa3_sae");
+        assert_eq!(json["hidden"], true);
+        for (name, kind) in [
+            ("open", WifiSecurity::Open),
+            ("wpa_psk", WifiSecurity::WpaPsk),
+            ("wpa_enterprise", WifiSecurity::WpaEnterprise),
+        ] {
+            let w: Wifi = serde_json::from_str(&format!(r#"{{"ssid":"v","security":"{name}"}}"#))
+                .expect("valid");
+            assert_eq!(w.security, Some(kind));
+        }
     }
 
     #[test]

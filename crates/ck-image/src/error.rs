@@ -25,6 +25,8 @@ pub enum Error {
     BadPath(String),
     #[error("'{0}' not found in the EFI partition")]
     FileNotFound(String),
+    #[error("'{path}' exceeds the {limit}-byte read limit")]
+    FileTooLarge { path: String, limit: usize },
     #[error("{} already exists; a copy never replaces an existing file", .0.display())]
     DestinationExists(PathBuf),
 }

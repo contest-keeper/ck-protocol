@@ -1,12 +1,14 @@
 //! Hostile input: text and JSON from outside never panic the parsers or the validator.
 //! The number of cases follows `PROPTEST_CASES`.
 
+use ck_protocol::capability::{MAX_CAPABILITY_LENGTH, is_valid_capability};
 use ck_protocol::wifi::{is_valid_password, is_valid_ssid};
 use ck_protocol::{
-    CommandAck, EnrolmentCode, EnrolmentConfig, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH,
-    MAX_STICK_FILE_NAME_BYTES, Settings, SignedCommand, StickId, StickMessage, TeamName,
-    allowed_sites_sha256, is_valid_stick_file_name, is_valid_stored_name, to_proxy_domain,
-    validate_allowed_site, validate_allowed_sites,
+    BootReport, CommandAck, DeviceReport, EnrolmentCode, EnrolmentConfig, EvidenceRef,
+    FallbackReport, Heartbeat, HeartbeatReply, MAX_ALLOWED_SITE_LENGTH, MAX_STICK_FILE_NAME_BYTES,
+    PauseReport, QueueGap, SelfTestReport, SessionReply, SessionRequest, Settings, SignedCommand,
+    StickId, StickMessage, TeamName, allowed_sites_sha256, is_valid_stick_file_name,
+    is_valid_stored_name, to_proxy_domain, validate_allowed_site, validate_allowed_sites,
 };
 use proptest::prelude::*;
 
@@ -54,6 +56,37 @@ proptest! {
         }
         let _ = serde_json::from_str::<SignedCommand>(&text);
         let _ = serde_json::from_str::<Heartbeat>(&text);
+    }
+
+    #[test]
+    fn hostile_event_payloads_never_panic_parsing_or_validation(text in jsonish()) {
+        if let Ok(report) = serde_json::from_str::<BootReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<DeviceReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<SelfTestReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<FallbackReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(report) = serde_json::from_str::<PauseReport>(&text) {
+            let _ = report.is_valid();
+        }
+        if let Ok(item) = serde_json::from_str::<EvidenceRef>(&text) {
+            let _ = item.is_valid();
+        }
+        if let Ok(gap) = serde_json::from_str::<QueueGap>(&text) {
+            let _ = gap.is_valid();
+        }
+        if let Ok(request) = serde_json::from_str::<SessionRequest>(&text) {
+            let _ = request.is_valid();
+        }
+        if let Ok(reply) = serde_json::from_str::<SessionReply>(&text) {
+            let _ = reply.is_valid();
+        }
     }
 
     #[test]
@@ -115,5 +148,13 @@ proptest! {
         let forward = allowed_sites_sha256(&sites);
         sites.reverse();
         prop_assert_eq!(forward, allowed_sites_sha256(&sites));
+    }
+
+    #[test]
+    fn an_accepted_capability_is_a_short_plain_name(name in any::<String>()) {
+        if is_valid_capability(&name) {
+            prop_assert!(!name.is_empty() && name.len() <= MAX_CAPABILITY_LENGTH);
+            prop_assert!(name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'));
+        }
     }
 }

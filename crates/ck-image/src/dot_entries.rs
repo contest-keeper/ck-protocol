@@ -164,9 +164,8 @@ fn repair_directory(
 fn fixed_entries(bytes: &[u8], cluster: u32, dot_dot: u32) -> Vec<[u8; ENTRY]> {
     let mut entries: Vec<[u8; ENTRY]> = Vec::new();
     let mut long_names: Vec<[u8; ENTRY]> = Vec::new();
-    for chunk in bytes.chunks_exact(ENTRY) {
-        let mut entry = [0_u8; ENTRY];
-        entry.copy_from_slice(chunk);
+    for &chunk in bytes.as_chunks::<ENTRY>().0 {
+        let mut entry = chunk;
         if entry[0] == 0 {
             break;
         }

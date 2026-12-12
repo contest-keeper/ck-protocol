@@ -1,14 +1,13 @@
-//! The organiser's list of extra allowed websites, set from the Hub with the `set_allowed_sites`
-//! command (see `docs/commands.md`).
+//! The organiser's lists of allowed websites, set from the Hub with the `set_allowed_sites` and
+//! `replace_allowed_sites` commands (see `docs/commands.md`).
 //!
 //! The Hub checks every entry before it signs a command and the agent checks it again before it
 //! touches the proxy, with the functions in this module, so both sides agree on what is allowed.
-//! The list is an overlay: it is added to the list from the settings file and never removes
-//! an entry of that list.
-
-use std::fmt::Write as _;
-
-use sha2::{Digest, Sha256};
+//! The `set_allowed_sites` list is an overlay: it is added to the list from the settings file and
+//! never removes an entry of that list. The `replace_allowed_sites` list takes the place of both.
+//!
+//! What counts as a public suffix comes from the `psl` crate (the Public Suffix List, both sections),
+//! so the check is only as new as the revision of this crate that a program pins.
 
 /// The most entries one list may have.
 pub const MAX_ALLOWED_SITES: usize = 200;
@@ -34,58 +33,7 @@ const PRIVATE_SUFFIXES: &[&str] = &[
     "test",
     "arpa",
     "onion",
-];
-
-/// Suffixes of the public internet that are registered by the public: no organiser may allow all
-/// of them. There is no public suffix list in this crate, so this holds the common ones, and the
-/// Hub's review of the list is the backstop for the rest. A plain host name equal to one of these
-/// is refused too.
-const PUBLIC_SUFFIXES: &[&str] = &[
-    "co.uk",
-    "org.uk",
-    "ac.uk",
-    "gov.uk",
-    "me.uk",
-    "net.uk",
-    "com.au",
-    "net.au",
-    "org.au",
-    "edu.au",
-    "gov.au",
-    "co.nz",
-    "org.nz",
-    "co.jp",
-    "ne.jp",
-    "or.jp",
-    "ac.jp",
-    "co.in",
-    "net.in",
-    "org.in",
-    "co.za",
-    "com.br",
-    "com.cn",
-    "com.mx",
-    "com.tr",
-    "com.ar",
-    "com.sg",
-    "com.hk",
-    "co.kr",
-    "co.il",
-    "github.io",
-    "githubusercontent.com",
-    "gitlab.io",
-    "pages.dev",
-    "workers.dev",
-    "netlify.app",
-    "vercel.app",
-    "herokuapp.com",
-    "appspot.com",
-    "blogspot.com",
-    "cloudfront.net",
-    "amazonaws.com",
-    "azurewebsites.net",
-    "web.app",
-    "firebaseapp.com",
+    "localdomain",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -157,7 +105,10 @@ pub fn validate_allowed_site(site: &str) -> Result<(), SiteError> {
     if PRIVATE_SUFFIXES.contains(&last) {
         return Err(invalid("a private or internal name is not allowed"));
     }
-    if PUBLIC_SUFFIXES.contains(&host) {
+    // The host is itself a public suffix (ICANN or private hosting, such as `co.uk`, `r2.dev` or
+    // `s3.amazonaws.com`): the list says it has no owner, so allowing it, or all below it, allows every
+    // registrant. A name the list does not know is treated like a one-label suffix, so it has a domain.
+    if psl::domain(host.as_bytes()).is_none() {
         return Err(invalid("it is a public suffix shared by many owners"));
     }
     Ok(())
@@ -195,6 +146,16 @@ pub fn to_proxy_domain(site: &str) -> String {
     }
 }
 
+/// The reverse of [`to_proxy_domain`]: `.example.org` becomes `*.example.org`. For showing what a
+/// proxy list holds; the result may be an entry [`validate_allowed_site`] refuses.
+#[must_use]
+pub fn from_proxy_domain(domain: &str) -> String {
+    match domain.strip_prefix('.') {
+        Some(rest) => format!("*.{rest}"),
+        None => domain.to_owned(),
+    }
+}
+
 /// SHA-256 as 64 lowercase hex digits over the list in canonical form: the entries sorted by byte
 /// order, joined with a single `\n`, no trailing newline. The empty list hashes the empty text. The
 /// agent reports it in the heartbeat as `allowed_sites_sha256` and the Hub compares it with its own.
@@ -203,12 +164,14 @@ pub fn allowed_sites_sha256(sites: &[String]) -> String {
     let mut sorted: Vec<&str> = sites.iter().map(String::as_str).collect();
     sorted.sort_unstable();
     sorted.dedup();
-    let digest = Sha256::digest(sorted.join("\n").as_bytes());
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    crate::files::sha256_hex(
+        sorted
+            .join(
+                "
+",
+            )
+            .as_bytes(),
+    )
 }
 
 #[cfg(test)]
@@ -217,6 +180,13 @@ mod tests {
 
     fn list(sites: &[&str]) -> Vec<String> {
         sites.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_proxy_domain_reads_back_as_the_entry_it_came_from() {
+        for site in ["example.org", "*.example.org"] {
+            assert_eq!(from_proxy_domain(&to_proxy_domain(site)), site);
+        }
     }
 
     #[test]
@@ -308,6 +278,46 @@ mod tests {
                 validate_allowed_site(site).is_err(),
                 "{site:?} should be refused"
             );
+        }
+    }
+
+    /// Suffixes the old hand-written table did not have: second-level registries, private hosting
+    /// domains and nested ones. A wildcard over any of them allows every registrant below it.
+    #[test]
+    fn public_suffixes_of_the_whole_list_are_refused() {
+        for suffix in [
+            "com.ua",
+            "com.pl",
+            "co.id",
+            "com.vn",
+            "school.sch.uk",
+            "onrender.com",
+            "fly.dev",
+            "r2.dev",
+            "ngrok-free.app",
+            "trycloudflare.com",
+            "googleapis.com",
+            "pythonanywhere.com",
+            "s3.amazonaws.com",
+            "blob.core.windows.net",
+            "azurestaticapps.net",
+            "localdomain",
+        ] {
+            for entry in [suffix.to_owned(), format!("*.{suffix}")] {
+                assert!(
+                    validate_allowed_site(&entry).is_err(),
+                    "{entry} should be refused"
+                );
+            }
+        }
+        // One level below a suffix is a registrant's own name.
+        for entry in [
+            "a.onrender.com",
+            "*.a.onrender.com",
+            "a.com.ua",
+            "bucket.s3.amazonaws.com",
+        ] {
+            assert_eq!(validate_allowed_site(entry), Ok(()), "{entry}");
         }
     }
 
