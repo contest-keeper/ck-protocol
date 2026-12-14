@@ -102,6 +102,10 @@ pub struct Settings {
     /// primary tag such as `ro`, 2 or 3 letters. Left out means English.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice_language: Option<String>,
+    /// The programming language the contest uses, a short lowercase code such as `cpp`. Forge picks
+    /// the bookmarks and documents from it. Left out means none chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// Days the stick keeps evidence and encrypted recordings, 30 to 365. Left out means the
     /// stick's own age rule.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,6 +138,7 @@ impl Default for Settings {
             fallback: None,
             privacy_notice: None,
             notice_language: None,
+            language: None,
             retention_days: None,
             docs: Vec::new(),
         }
@@ -472,6 +477,7 @@ mod tests {
             "fallback",
             "privacy_notice",
             "notice_language",
+            "language",
             "retention_days",
             "docs",
         ] {
@@ -490,6 +496,7 @@ mod tests {
             "fallback": {"enabled": true, "after_s": 120, "resolvers": ["1.1.1.1"]},
             "privacy_notice": "We record the screen.",
             "notice_language": "ro",
+            "language": "cpp",
             "retention_days": 90,
             "docs": [{"name": "cppreference", "file": "cpp.tar.zst", "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "size": 10}],
             "files": [{"name": "cpp.tar.zst", "target": "docs", "stored": "file-1", "size": 10, "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}],
@@ -497,6 +504,7 @@ mod tests {
         );
         let config: StickConfig = serde_json::from_str(&set).expect("valid file");
         assert_eq!(config.settings.retention_days, Some(90));
+        assert_eq!(config.settings.language.as_deref(), Some("cpp"));
         assert_eq!(config.settings.notice_language.as_deref(), Some("ro"));
         assert_eq!(config.settings.docs[0].name, "cppreference");
         assert_eq!(
