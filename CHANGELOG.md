@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/contest-keeper/ck-protocol/compare/v0.11.0...v0.12.0) (2026-12-14)
+
+
+### Features
+
+* accept offline docs bookmarks and a language setting ([#115](https://github.com/contest-keeper/ck-protocol/issues/115)) ([2a5d463](https://github.com/contest-keeper/ck-protocol/commit/2a5d46356534a0fc3d0a9e92bf9e5bfb9a59f0c7))
+
 ## [0.11.0](https://github.com/contest-keeper/ck-protocol/compare/v0.10.0...v0.11.0) (2026-12-10)
 
 
