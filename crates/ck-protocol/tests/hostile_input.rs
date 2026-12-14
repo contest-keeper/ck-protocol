@@ -90,6 +90,17 @@ proptest! {
     }
 
     #[test]
+    fn an_accepted_bookmark_is_http_or_a_plain_offline_docs_path(url in any::<String>()) {
+        if ck_protocol::is_valid_offline_docs_url(&url) {
+            let path = url.strip_prefix("file:///opt/ck-docs/").expect("fixed prefix");
+            prop_assert!(url.len() <= 512);
+            prop_assert!(path.split('/').all(|s| !s.is_empty() && s != "." && s != ".."));
+            prop_assert!(path.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b)));
+        }
+        let _ = ck_protocol::is_valid_bookmark_url(&url);
+    }
+
+    #[test]
     fn hostile_settings_fields_never_panic_the_validator(
         team in any::<String>(),
         site in any::<String>(),

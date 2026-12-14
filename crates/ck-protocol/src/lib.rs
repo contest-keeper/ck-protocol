@@ -33,7 +33,7 @@ pub use allowed_sites::{
     MAX_ALLOWED_SITE_LENGTH, MAX_ALLOWED_SITES, SiteError, allowed_sites_sha256, from_proxy_domain,
     to_proxy_domain, validate_allowed_site, validate_allowed_sites,
 };
-pub use api::Api;
+pub use api::{Api, is_valid_bookmark_url, is_valid_offline_docs_url};
 pub use branding::{Bookmark, Branding, render_computer_name};
 pub use command::{
     AckResult, Action, COMMAND_SIGNATURE_DOMAIN, Command, CommandAck, HeartbeatReply,

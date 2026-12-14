@@ -1,6 +1,6 @@
 //! Checks on the settings, with problems described in plain words for the admin.
 
-use crate::api::{is_valid_http_url, is_valid_hub_url};
+use crate::api::{is_valid_bookmark_url, is_valid_http_url, is_valid_hub_url};
 use crate::branding::{Branding, COMPUTER_NAME_PLACEHOLDERS};
 use crate::fallback::{
     FallbackPolicy, MAX_FALLBACK_AFTER_S, MAX_FALLBACK_RESOLVERS, MIN_FALLBACK_AFTER_S,
@@ -61,7 +61,7 @@ pub enum Problem {
     #[error("a bookmark for {0} has no title")]
     BookmarkWithoutTitle(String),
     #[error(
-        "the bookmark '{title}' needs an address starting with http:// or https:// (got '{url}')"
+        "the bookmark '{title}' needs an address starting with http://, https:// or file:///opt/ck-docs/ (got '{url}')"
     )]
     BookmarkUrlInvalid { title: String, url: String },
     #[error("the home page needs an address starting with http:// or https:// (got '{0}')")]
@@ -138,6 +138,8 @@ pub enum Problem {
         "the privacy notice must be 1 to {MAX_PRIVACY_NOTICE_LENGTH} characters, without control characters besides line breaks"
     )]
     PrivacyNoticeInvalid,
+    #[error("the language must be a lowercase code of 2 or 3 letters such as cpp, not {0:?}")]
+    LanguageInvalid(String),
     #[error("the notice language must be a lowercase language code of 2 or 3 letters, not {0:?}")]
     NoticeLanguageInvalid(String),
     #[error("the retention must be {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS} days, not {0}")]
@@ -279,6 +281,11 @@ impl Settings {
             && !is_valid_language_code(code)
         {
             problems.push(Problem::NoticeLanguageInvalid(code.clone()));
+        }
+        if let Some(code) = &self.language
+            && !is_valid_language_code(code)
+        {
+            problems.push(Problem::LanguageInvalid(code.clone()));
         }
         // Too short loses evidence a contest still needs; too long keeps personal data past need.
         if let Some(days) = self.retention_days
@@ -461,7 +468,7 @@ fn check_branding(branding: &Branding, problems: &mut Vec<Problem>) {
         if bookmark.title.trim().is_empty() {
             problems.push(Problem::BookmarkWithoutTitle(bookmark.url.clone()));
         }
-        if !is_valid_http_url(&bookmark.url) {
+        if !is_valid_bookmark_url(&bookmark.url) {
             problems.push(Problem::BookmarkUrlInvalid {
                 title: bookmark.title.clone(),
                 url: bookmark.url.clone(),
