@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0](https://github.com/contest-keeper/ck-protocol/compare/v0.12.0...v0.13.0) (2026-12-18)
+
+
+### Features
+
+* add an optional battery field to the heartbeat ([#118](https://github.com/contest-keeper/ck-protocol/issues/118)) ([5a4c50e](https://github.com/contest-keeper/ck-protocol/commit/5a4c50ecff59ce83abb33d7f2c8dae8b0545cf84))
+* add an optional picture time to the network alert ([#121](https://github.com/contest-keeper/ck-protocol/issues/121)) ([df04d48](https://github.com/contest-keeper/ck-protocol/commit/df04d48ea5462c107427a5ffc1a79fd72c6c8e95))
+* add optional boot and internal flags to a reported device ([#120](https://github.com/contest-keeper/ck-protocol/issues/120)) ([edaea98](https://github.com/contest-keeper/ck-protocol/commit/edaea98c491ee31a8365d35582c8bbd769cd3341))
+
 ## [0.12.0](https://github.com/contest-keeper/ck-protocol/compare/v0.11.0...v0.12.0) (2026-12-14)
 
 
