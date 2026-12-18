@@ -452,6 +452,12 @@ pub struct Device {
     pub allowed: bool,
     /// Whether the device was actually blocked.
     pub blocked: bool,
+    /// `true` on the stick the running system booted from. Absent from sticks built before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<bool>,
+    /// `true` for a part of the computer, `false` for something plugged in, absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internal: Option<bool>,
 }
 
 impl Device {
@@ -508,6 +514,8 @@ pub fn devices_sha256(devices: &[Device]) -> String {
             device.serial_sha256.as_deref(),
             device.allowed,
             device.blocked,
+            device.boot,
+            device.internal,
         )
     });
     let encoded = serde_json::to_vec(&sorted).expect("a device inventory always serializes");
