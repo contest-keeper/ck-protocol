@@ -146,6 +146,13 @@ fn the_inventory_hash_ignores_order_and_tracks_device_state() {
     assert_eq!(devices_sha256(&devices), digest);
     devices[0].blocked = false;
     assert_ne!(devices_sha256(&devices), digest);
+    // The optional fields count only when present, so a report without them keeps its old digest.
+    devices[0].blocked = true;
+    devices[0].boot = Some(true);
+    assert_ne!(devices_sha256(&devices), digest);
+    devices[0].boot = None;
+    devices[0].internal = Some(false);
+    assert_ne!(devices_sha256(&devices), digest);
 }
 
 #[test]
@@ -153,7 +160,7 @@ fn a_maximal_report_fits_the_devices_event_bound() {
     let device = json!({
         "bus": "😀".repeat(MAX_DEVICE_TEXT_LENGTH), "class": "😀".repeat(MAX_DEVICE_TEXT_LENGTH), "name": "😀".repeat(MAX_DEVICE_TEXT_LENGTH),
         "vendor_product": "1234:abcd", "serial_sha256": "ab".repeat(32),
-        "allowed": true, "blocked": true
+        "allowed": true, "blocked": true, "boot": false, "internal": false
     });
     let payload = json!({
         "trigger": "change", "policy_in_force": true,
