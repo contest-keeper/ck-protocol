@@ -124,6 +124,15 @@ pub struct Protection {
     pub boot_mode: BootMode,
 }
 
+/// The laptop's battery, by the stick's own word. Sent only when the laptop has one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Battery {
+    /// 0 to 100.
+    pub percent: u8,
+    /// Whether the battery is taking power in (mains connected), as far as the laptop says.
+    pub charging: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Heartbeat {
     pub stick_id: StickId,
@@ -199,6 +208,10 @@ pub struct Heartbeat {
     /// change. Left out by a stick that does not report its devices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices_sha256: Option<String>,
+    /// Left out by a stick that does not report it and on a PC without a battery. A Hub built
+    /// before this field ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Option<Battery>,
 }
 
 impl Heartbeat {
@@ -255,6 +268,7 @@ mod tests {
             protection: None,
             clock_offset_ms: None,
             devices_sha256: None,
+            battery: None,
         };
         let json = serde_json::to_value(&heartbeat).expect("serializes");
         assert_eq!(json["sent_at"], "2026-11-10T09:30:00Z");
@@ -300,6 +314,24 @@ mod tests {
         );
         let future: Heartbeat = serde_json::from_str(&with("from_the_future")).expect("future");
         assert_eq!(future.config_trust, Some(ConfigTrust::Unknown));
+    }
+
+    #[test]
+    fn the_battery_is_reported_only_by_sticks_on_a_laptop() {
+        let old = r#"{"stick_id":"03c9f556","boot_id":"b","seq":3,"sent_at":"2026-11-10T09:30:00Z","uptime_s":45,"hostname":"h","image_version":"v","config_sha256":"0","team":"T","site":"S","recording":{"mode":"low","state":"recording"}}"#;
+        let mut parsed: Heartbeat = serde_json::from_str(old).expect("old heartbeat");
+        assert_eq!(parsed.battery, None);
+        assert_eq!(serde_json::to_string(&parsed).expect("json"), old);
+        parsed.battery = Some(Battery {
+            percent: 14,
+            charging: false,
+        });
+        let json = serde_json::to_value(&parsed).expect("json");
+        assert_eq!(json["battery"]["percent"], 14);
+        assert_eq!(
+            serde_json::from_value::<Heartbeat>(json).expect("valid"),
+            parsed
+        );
     }
 
     #[test]
