@@ -57,8 +57,8 @@ pub use files::{
     is_valid_stick_file_name, is_valid_stored_name, stored_name,
 };
 pub use heartbeat::{
-    BootMode, ConfigTrust, EventHead, Firewall, Heartbeat, Protection, QueueState, RecorderState,
-    RecorderStatus,
+    Battery, BootMode, ConfigTrust, EventHead, Firewall, Heartbeat, Protection, QueueState,
+    RecorderState, RecorderStatus,
 };
 pub use identity::IdentityRequired;
 pub use ids::{InvalidStickId, StickId, Token};
