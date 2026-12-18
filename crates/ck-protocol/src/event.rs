@@ -106,6 +106,10 @@ pub struct NetworkAlert {
     /// one of the `screenshot` command. Left out when no picture was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screenshot: Option<String>,
+    /// When the picture shows the screen. The event's own time is when the firewall saw the request,
+    /// so the two say how far apart the picture and the action are. Left out by older sticks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshot_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -685,11 +689,19 @@ mod tests {
         let alert = NetworkAlert {
             what: "chat.example.org".into(),
             screenshot: None,
+            screenshot_at: None,
         };
         assert_eq!(
             serde_json::to_value(&alert).expect("json"),
             json!({ "what": "chat.example.org" })
         );
+        let pictured: NetworkAlert = serde_json::from_value(json!({
+            "what": "chat.example.org",
+            "screenshot": "alert-blocked-1-1.jpg",
+            "screenshot_at": "2026-11-10T09:30:00Z",
+        }))
+        .expect("json");
+        assert!(pictured.screenshot_at.is_some());
         let account: AccountActivity =
             serde_json::from_value(json!({"kind": "switch", "platform": "vjudge"})).expect("json");
         assert_eq!(account.kind, AccountActivityKind::Switch);
