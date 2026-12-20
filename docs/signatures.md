@@ -1,5 +1,11 @@
 # What is signed with the stick's secret
 
+**In short:** each stick shares a secret with the Hub. Everything the stick sends (heartbeats, events,
+uploads) and every command the Hub sends back carries a signature made with that secret, so neither side
+accepts a message someone else made up. Each kind of message is signed under its own tag, so a signature
+for one kind cannot be reused for another. Sticks that support it swap their secret at every boot, which
+lets the Hub notice a copied stick.
+
 Every signature below is HMAC-SHA256, as lowercase hex. The key is the stick's token (32 random
 bytes as URL-safe base64; the bytes of that text are the key), or, for a stick that rotates its
 secret, the boot key of the boot that sends (see "Sessions and boot keys"). The HTTP method, path and
