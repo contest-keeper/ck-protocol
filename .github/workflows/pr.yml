@@ -26,6 +26,8 @@ jobs:
       contents: read
       pull-requests: read
     runs-on: windows-latest
+    # A cold toolchain and cache take a few minutes; a hung test must not hold a runner for 6 hours.
+    timeout-minutes: 20
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
