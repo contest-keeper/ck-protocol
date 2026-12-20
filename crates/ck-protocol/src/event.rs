@@ -106,6 +106,10 @@ pub struct NetworkAlert {
     /// one of the `screenshot` command. Left out when no picture was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screenshot: Option<String>,
+    /// When the picture shows the screen. The event's own time is when the firewall saw the request,
+    /// so the two say how far apart the picture and the action are. Left out by older sticks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshot_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -452,6 +456,12 @@ pub struct Device {
     pub allowed: bool,
     /// Whether the device was actually blocked.
     pub blocked: bool,
+    /// `true` on the stick the running system booted from. Absent from sticks built before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<bool>,
+    /// `true` for a part of the computer, `false` for something plugged in, absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internal: Option<bool>,
 }
 
 impl Device {
@@ -508,6 +518,8 @@ pub fn devices_sha256(devices: &[Device]) -> String {
             device.serial_sha256.as_deref(),
             device.allowed,
             device.blocked,
+            device.boot,
+            device.internal,
         )
     });
     let encoded = serde_json::to_vec(&sorted).expect("a device inventory always serializes");
@@ -685,11 +697,19 @@ mod tests {
         let alert = NetworkAlert {
             what: "chat.example.org".into(),
             screenshot: None,
+            screenshot_at: None,
         };
         assert_eq!(
             serde_json::to_value(&alert).expect("json"),
             json!({ "what": "chat.example.org" })
         );
+        let pictured: NetworkAlert = serde_json::from_value(json!({
+            "what": "chat.example.org",
+            "screenshot": "alert-blocked-1-1.jpg",
+            "screenshot_at": "2026-11-10T09:30:00Z",
+        }))
+        .expect("json");
+        assert!(pictured.screenshot_at.is_some());
         let account: AccountActivity =
             serde_json::from_value(json!({"kind": "switch", "platform": "vjudge"})).expect("json");
         assert_eq!(account.kind, AccountActivityKind::Switch);
