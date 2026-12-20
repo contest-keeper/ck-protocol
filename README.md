@@ -27,15 +27,7 @@ Used by <a href="https://github.com/contest-keeper/ck-os">ck-os</a>, <a href="ht
 
 ## How it fits
 
-```mermaid
-flowchart LR
-    Forge["Keeper Forge"] -->|writes| Stick["USB stick<br/>Keeper OS + ck-agent"]
-    Forge -->|registers sticks| Hub["Keeper Hub"]
-    Stick -->|signed reports| Hub
-    Hub -->|commands| Stick
-    Stick -->|submissions| Judge["Judge<br/>Codeforces, vJudge"]
-    Judge -->|submission list| Hub
-```
+<p align="center"><img src="docs/images/how-it-fits.svg" width="100%" alt="Keeper Forge writes the USB sticks and registers them with Keeper Hub. Each stick sends signed reports to the Hub and gets commands back. Contestants submit to the judge, and the Hub reads the judge's submission list to compare."></p>
 
 [Keeper Forge](https://github.com/contest-keeper/ck-forge) prepares the sticks,
 [Keeper OS](https://github.com/contest-keeper/ck-os) runs on them,
@@ -61,17 +53,11 @@ Format notes: [`docs/ckconfig.md`](docs/ckconfig.md) (the stick's config partiti
 
 Who uses which:
 
-```mermaid
-flowchart LR
-    OS["ck-os"] --> P["ck-protocol<br/>data types"]
-    Forge["ck-forge"] --> P
-    Hub["ck-hub"] --> P
-    OS --> C["ck-crypto<br/>signatures"]
-    Forge --> C
-    Hub --> C
-    OS --> I["ck-image<br/>image files"]
-    Forge --> I
-```
+| Used by | `ck-protocol` (data types) | `ck-crypto` (signatures) | `ck-image` (image files) |
+|---|---|---|---|
+| ck-os | yes | yes | yes |
+| ck-forge | yes | yes | yes |
+| ck-hub | yes | yes | no |
 
 The other repositories pin a commit of this one in their `Cargo.toml` (`rev = ...`), so a change here
 reaches them only when they move the pin.

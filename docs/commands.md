@@ -1,8 +1,13 @@
-# Hub commands to a stick (#1)
+# Hub commands to a stick
 
-The Hub can ask a stick to show a message, lock the screen or shut down. This note fixes the data
-types in `ck-protocol` (`command.rs`) and the signing helpers in `ck-crypto`. Delivery and execution
-are in the Hub (lane C) and the agent (`ck-os`).
+**In short:** the organizer clicks a button in Keeper Hub (send a message, lock the screen, allow a site, ...)
+and the stick gets it with its next heartbeat: within about 15 seconds at the default interval. The stick then
+reports whether it ran the command, refused it or failed. The Hub cannot reach a stick directly, so it hands the command
+over in its answer to the stick's next heartbeat. Every command is signed, is meant for one stick only and
+expires within an hour.
+
+The data types are in `ck-protocol` (`command.rs`) and the signing helpers in `ck-crypto`. The Hub sends
+commands and the agent in `ck-os` runs them.
 
 ## Delivery
 
@@ -37,6 +42,7 @@ then treats the stick as having no capability.
 | `evidence` | `note`; it keeps the evidence log |
 | `session` | no action: it rotates its secret through `/api/v1/stick/session` |
 | `fallback` | no action: it can open the network fallback and reports it |
+| `devices` | no action: it reports its device inventory and its SHA-256 |
 
 The actions that came before (`screenshot`, `start_recording`, `set_allowed_sites`, …) keep their
 own heartbeat fields (`screenshot`, `recording_control`, `allowed_sites_sha256`, `firewall`,
@@ -215,8 +221,8 @@ Capability `evidence`. The stick appends the note to its evidence log and does *
 contestant. The text follows the message rules (1 to 500 characters, no control or direction
 characters besides line breaks).
 
-## Not in scope
+## Keys
 
-Per-contest keys (H.4). Commands are signed with the stick token, or, for a stick that lists the
+There are no per-contest keys. Commands are signed with the stick token, or, for a stick that lists the
 `session` capability, with the boot key of its latest heartbeat (`ck_crypto::sign_command_with_boot_key`,
 tagged signature only, checked with `verify_command_with_boot_key`; see `docs/signatures.md`).
