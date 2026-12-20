@@ -1,7 +1,8 @@
 # Hub commands to a stick
 
 **In short:** the organizer clicks a button in Keeper Hub (send a message, lock the screen, allow a site, ...)
-and the stick does it within about 15 seconds. The Hub cannot reach a stick directly, so it hands the command
+and the stick gets it with its next heartbeat: within about 15 seconds at the default interval. The stick then
+reports whether it ran the command, refused it or failed. The Hub cannot reach a stick directly, so it hands the command
 over in its answer to the stick's next heartbeat. Every command is signed, is meant for one stick only and
 expires within an hour.
 

@@ -35,7 +35,7 @@ a FAT partition has no owners of its own).
 - Documentation archives (`.tar.zst`, at most 512 MiB each): files with target `docs`. They count toward the
   20 files but not the 12 MiB. `settings.docs` (at most 16) names each one: `name` (its folder under
   `/opt/ck-docs`: lowercase letters, digits, `.`, `_`, `-`), `file` (the `name` of its `files` entry), `sha256`
-  and `size`. Before unpacking, the agent refuses an archive with links, `..`, absolute paths, devices or
+  and `size`. Each `docs` file is named by exactly one package. Before unpacking, the agent refuses an archive with links, `..`, absolute paths, devices or
   setuid bits. An older agent cannot read a settings file that lists one, so Forge writes them only to an
   image that supports them.
 
