@@ -42,7 +42,7 @@ then treats the stick as having no capability.
 | `evidence` | `note`; it keeps the evidence log |
 | `session` | no action: it rotates its secret through `/api/v1/stick/session` |
 | `fallback` | no action: it can open the network fallback and reports it |
-| `devices` | no action: it reports its device inventory and its SHA-256 |
+| `devices` | no action: it reports its device inventory and its SHA-256. Update the Hub before the sticks: the `boot` and `internal` fields are part of the digest, and an older Hub drops them and computes a different one |
 
 The actions that came before (`screenshot`, `start_recording`, `set_allowed_sites`, …) keep their
 own heartbeat fields (`screenshot`, `recording_control`, `allowed_sites_sha256`, `firewall`,

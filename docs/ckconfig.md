@@ -53,8 +53,8 @@ keeps its signature. `Settings::validate` checks a field only when it is set.
 | `hub_pins` | At most 4, no repeats. Each is the base64 SHA-256 of a `SubjectPublicKeyInfo` (44 characters). Empty means no pinning. |
 | `fallback` `{enabled, after_s, resolvers}` | `after_s` from 60 to 600. At most 4 resolvers, public addresses only. Absent means off. |
 | `privacy_notice` | 1 to 2 000 characters. Line breaks are allowed; other control or direction characters are not. |
-| `notice_language` | 2 or 3 lowercase letters (`en`, `ro`): the language the stick shows the notice and how-to in first. Absent means English. |
-| `language` | 2 or 3 lowercase letters: the contest's programming language (`cpp`). Absent means none. |
+| `notice_language` | 2 or 3 lowercase ASCII letters (`en`, `ro`): the language the stick shows the notice and how-to in first. Absent means English. |
+| `language` | 2 or 3 lowercase ASCII letters: the contest's programming language (`cpp`). Absent means none. |
 | `branding.bookmarks[].url` | An `http(s)://` address, or `file:///opt/ck-docs/<path>` (letters, digits, `.`, `_`, `-`, `/`; no `..`, `%`, `?`, `#`; at most 512 bytes). |
 | `retention_days` | 30 to 365. Absent means the stick's own rule. Unlike `recording.retention_days`, it also covers evidence. |
 | `docs` | See above. |
