@@ -12,8 +12,9 @@ pub struct Bookmark {
 #[serde(default)]
 pub struct Branding {
     pub display_name: String,
-    /// Placeholders: `{team}`, `{site}` and `{n}`. Empty: the stick takes the name typed at first boot,
-    /// else [`FALLBACK_COMPUTER_NAME_PATTERN`].
+    /// Placeholders: `{team}`, `{site}` and `{n}`. Empty (only when the admin clears it, so older images that refuse
+    /// an empty one never get it by default): the stick takes the name typed at first boot, else
+    /// [`FALLBACK_COMPUTER_NAME_PATTERN`].
     pub computer_name_pattern: String,
     /// At most 11 characters, FAT rules.
     pub usb_label: String,
@@ -30,7 +31,7 @@ impl Default for Branding {
     fn default() -> Self {
         Self {
             display_name: String::new(),
-            computer_name_pattern: String::new(),
+            computer_name_pattern: FALLBACK_COMPUTER_NAME_PATTERN.to_owned(),
             usb_label: "CONTEST".to_owned(),
             wallpaper: None,
             bookmarks: Vec::new(),
