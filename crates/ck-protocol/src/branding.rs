@@ -12,7 +12,8 @@ pub struct Bookmark {
 #[serde(default)]
 pub struct Branding {
     pub display_name: String,
-    /// Placeholders: `{team}`, `{site}` and `{n}`.
+    /// Placeholders: `{team}`, `{site}` and `{n}`. Empty: the stick takes the name typed at first boot,
+    /// else [`FALLBACK_COMPUTER_NAME_PATTERN`].
     pub computer_name_pattern: String,
     /// At most 11 characters, FAT rules.
     pub usb_label: String,
@@ -29,7 +30,7 @@ impl Default for Branding {
     fn default() -> Self {
         Self {
             display_name: String::new(),
-            computer_name_pattern: "{team}-{n}".to_owned(),
+            computer_name_pattern: String::new(),
             usb_label: "CONTEST".to_owned(),
             wallpaper: None,
             bookmarks: Vec::new(),
@@ -43,10 +44,18 @@ pub const COMPUTER_NAME_PLACEHOLDERS: [&str; 3] = ["{team}", "{site}", "{n}"];
 
 pub const MAX_COMPUTER_NAME_LENGTH: usize = 63;
 
+/// The name of a stick whose pattern is empty, until (or unless) a name is typed at first boot.
+pub const FALLBACK_COMPUTER_NAME_PATTERN: &str = "{team}-{n}";
+
 /// Fills the placeholders and makes the result a valid host name: lowercase letters and digits,
 /// each run of anything else becomes one `-`, no `-` at the ends, at most 63 characters.
 #[must_use]
 pub fn render_computer_name(pattern: &str, team: &str, site: &str, number: u32) -> String {
+    let pattern = if pattern.is_empty() {
+        FALLBACK_COMPUTER_NAME_PATTERN
+    } else {
+        pattern
+    };
     let filled = pattern
         .replace("{team}", team)
         .replace("{site}", site)
@@ -78,6 +87,11 @@ mod tests {
         assert_eq!(
             render_computer_name("{site}-{team}-{n}", "Team A", "Lab 1", 7),
             "lab-1-team-a-7"
+        );
+        assert_eq!(
+            render_computer_name("", "Team A", "Lab 1", 7),
+            "team-a-7",
+            "an empty pattern falls back to the team and number"
         );
         assert_eq!(
             render_computer_name("{team}", "  Ünï  cødé!! ", "", 1),

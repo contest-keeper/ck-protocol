@@ -40,8 +40,6 @@ const FORBIDDEN_LABEL_CHARACTERS: &str = "\"*+,./:;<=>?[\\]|";
 pub enum Problem {
     #[error("the contest must end after it starts")]
     ContestEndsBeforeItStarts,
-    #[error("the computer name pattern is empty")]
-    ComputerNameEmpty,
     #[error(
         "the computer name pattern has an unknown placeholder '{0}' (use {{team}}, {{site}} or {{n}})"
     )]
@@ -530,11 +528,6 @@ fn check_files(files: &[StickFile], wallpaper: Option<&str>, problems: &mut Vec<
 }
 
 fn check_computer_name_pattern(pattern: &str, problems: &mut Vec<Problem>) {
-    if pattern.is_empty() {
-        problems.push(Problem::ComputerNameEmpty);
-        return;
-    }
-
     let mut rest = pattern;
     while !rest.is_empty() {
         if rest.starts_with('{') {
@@ -621,7 +614,11 @@ mod tests {
         let pattern =
             |text: &str| problems_with(|s| s.branding.computer_name_pattern = text.to_owned());
         assert_eq!(pattern("{site}-{team}-{n}"), NO_PROBLEMS);
-        assert_eq!(pattern(""), [Problem::ComputerNameEmpty]);
+        assert_eq!(
+            pattern(""),
+            NO_PROBLEMS,
+            "empty: the name typed at first boot"
+        );
         assert_eq!(
             pattern("{team}-{seat}"),
             [Problem::ComputerNameUnknownPlaceholder("{seat}".to_owned())]
