@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/contest-keeper/ck-protocol/compare/v0.13.0...v0.14.0) (2026-12-25)
+
+
+### Features
+
+* make the computer name pattern optional ([#127](https://github.com/contest-keeper/ck-protocol/issues/127)) ([5edce5e](https://github.com/contest-keeper/ck-protocol/commit/5edce5ed2d2bf2d785b20ccf601c1685c3d44f45))
+
 ## [0.13.0](https://github.com/contest-keeper/ck-protocol/compare/v0.12.0...v0.13.0) (2026-12-20)
 
 
