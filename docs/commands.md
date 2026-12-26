@@ -40,6 +40,7 @@ then treats the stick as having no capability.
 | `pause` | `pause`, `resume` |
 | `countdown` | `set_contest_window`; it shows the countdown from `hub_time` and the window |
 | `evidence` | `note`; it keeps the evidence log |
+| `vjudge_contests` | `set_vjudge_contests`; the Windows and Mac apps only |
 | `session` | no action: it rotates its secret through `/api/v1/stick/session` |
 | `fallback` | no action: it can open the network fallback and reports it |
 | `devices` | no action: it reports its device inventory and its SHA-256. Update the Hub before the sticks: the `boot` and `internal` fields are part of the digest, and an older Hub drops them and computes a different one |
@@ -65,10 +66,11 @@ action = message { text } | lock_screen | unlock_screen | shutdown | screenshot
        | resend { boot_id, from_seq, to_seq } | self_test
        | pause { minutes, reason? } | resume
        | set_contest_window { start, end } | note { text }
+       | set_vjudge_contests { ids }
 SignedCommand { command, signature }
 ```
 
-The last six need a capability (see Capabilities above; `Action::capability` gives the name).
+The last seven need a capability (see Capabilities above; `Action::capability` gives the name).
 
 - `id`: 1 to 64 letters, digits or `-`, unique per command (the Hub uses a UUID).
 - `stick_id`: the one stick it is for. A command for another stick is refused.
@@ -210,6 +212,21 @@ and never from the unsigned `hub_time`. It wins over the settings' window until 
 and the agent keeps it across boots. The Hub sends it while the heartbeat's `contest_window_sha256`
 differs from the hash of its own window. `Command::check` refuses a window that ends at or before its
 start, or that is longer than 14 days (`MAX_CONTEST_WINDOW_S`).
+
+## vJudge contests (`set_vjudge_contests`)
+
+```
+{"type":"set_vjudge_contests","ids":[871412,871500]}
+```
+
+Capability `vjudge_contests`. A full replace: on vjudge.net the app opens only the pages of these
+contests and what those pages need. An empty list removes the limit. The app keeps the list across
+restarts. The ids are JSON numbers in ascending order, each once, at most 20 (`MAX_VJUDGE_CONTESTS`);
+`Command::check` refuses any other list.
+
+The heartbeat's `vjudge_contests_sha256` is the SHA-256, 64 lowercase hex digits, of the ids in
+decimal, joined by `\n`, no trailing newline. The app leaves it out until it has a list, and the Hub
+reads that as an empty one. The Hub sends the command while the hash differs from its own list's.
 
 ## Organiser notes (`note`)
 

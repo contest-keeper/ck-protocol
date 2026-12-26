@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::allowed_sites::validate_allowed_sites;
 use crate::capability;
-use crate::contest::ContestWindow;
+use crate::contest::{ContestWindow, is_valid_vjudge_contests};
 use crate::event::is_valid_boot_id;
 use crate::identity::IdentityRequired;
 use crate::ids::StickId;
@@ -32,6 +32,8 @@ pub const MAX_PAUSE_MINUTES: u16 = 120;
 pub const MAX_PAUSE_REASON_LENGTH: usize = 200;
 /// The longest contest window `set_contest_window` may set, in seconds: 14 days.
 pub const MAX_CONTEST_WINDOW_S: i64 = 14 * 24 * 3600;
+/// The most contests `set_vjudge_contests` may name.
+pub const MAX_VJUDGE_CONTESTS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -110,6 +112,12 @@ pub enum Action {
     Note {
         text: String,
     },
+    /// The vJudge contests of this contestant, a full replace: on vjudge.net the app opens only
+    /// their pages and what those need. An empty list removes the limit. Must pass
+    /// [`is_valid_vjudge_contests`]. Capability `vjudge_contests`.
+    SetVjudgeContests {
+        ids: Vec<u64>,
+    },
 }
 
 impl Action {
@@ -124,6 +132,7 @@ impl Action {
             Self::Pause { .. } | Self::Resume => Some(capability::PAUSE),
             Self::SetContestWindow { .. } => Some(capability::COUNTDOWN),
             Self::Note { .. } => Some(capability::EVIDENCE),
+            Self::SetVjudgeContests { .. } => Some(capability::VJUDGE_CONTESTS),
             Self::Message { .. }
             | Self::LockScreen
             | Self::UnlockScreen
@@ -248,6 +257,7 @@ impl Command {
                 end: *end,
             }
             .is_valid(),
+            Action::SetVjudgeContests { ids } => is_valid_vjudge_contests(ids),
             // A stick must never hand the proxy an entry the Hub would not have signed.
             Action::SetAllowedSites { sites } | Action::ReplaceAllowedSites { sites } => {
                 validate_allowed_sites(sites).is_ok()
@@ -687,6 +697,12 @@ mod tests {
                 },
                 serde_json::json!({"type": "note", "text": "seen talking"}),
             ),
+            (
+                Action::SetVjudgeContests {
+                    ids: vec![871_412, 871_500],
+                },
+                serde_json::json!({"type": "set_vjudge_contests", "ids": [871_412, 871_500]}),
+            ),
         ];
         for (action, json) in cases {
             assert_eq!(serde_json::to_value(&action).expect("json"), json);
@@ -697,7 +713,13 @@ mod tests {
             assert_eq!(check(action.clone()), Ok(()), "{action:?}");
         }
         // A window or a resend without its fields must not read as something else.
-        for bare in ["resend", "set_contest_window", "note", "pause"] {
+        for bare in [
+            "resend",
+            "set_contest_window",
+            "note",
+            "pause",
+            "set_vjudge_contests",
+        ] {
             let json = serde_json::json!({ "type": bare });
             assert!(serde_json::from_value::<Action>(json).is_err(), "{bare}");
         }
@@ -729,6 +751,7 @@ mod tests {
             (Action::Resume, "pause"),
             (window, "countdown"),
             (Action::Note { text: "x".into() }, "evidence"),
+            (Action::SetVjudgeContests { ids: vec![] }, "vjudge_contests"),
         ] {
             assert_eq!(action.capability(), Some(name), "{action:?}");
             assert!(capability::ALL.contains(&name));
@@ -797,6 +820,16 @@ mod tests {
                 Err(Refusal::Malformed),
                 "{minutes} {reason:?}"
             );
+        }
+    }
+
+    #[test]
+    fn vjudge_contests_out_of_order_repeated_or_too_many_are_refused() {
+        let contests = |ids: Vec<u64>| check(Action::SetVjudgeContests { ids });
+        assert_eq!(contests(vec![]), Ok(()));
+        assert_eq!(contests((1..=20).collect()), Ok(()));
+        for bad in [vec![0], vec![2, 1], vec![1, 1], (1..=21).collect()] {
+            assert_eq!(contests(bad.clone()), Err(Refusal::Malformed), "{bad:?}");
         }
     }
 

@@ -23,10 +23,20 @@ pub const EVIDENCE: &str = "evidence";
 pub const COUNTDOWN: &str = "countdown";
 /// The stick reports device inventory and its SHA-256 digest.
 pub const DEVICES: &str = "devices";
+/// The app opens only the pages of the contests in `Action::SetVjudgeContests` on vjudge.net.
+pub const VJUDGE_CONTESTS: &str = "vjudge_contests";
 
 /// Every name this crate knows.
-pub const ALL: [&str; 8] = [
-    RESEND, SELF_TEST, PAUSE, SESSION, FALLBACK, EVIDENCE, COUNTDOWN, DEVICES,
+pub const ALL: [&str; 9] = [
+    RESEND,
+    SELF_TEST,
+    PAUSE,
+    SESSION,
+    FALLBACK,
+    EVIDENCE,
+    COUNTDOWN,
+    DEVICES,
+    VJUDGE_CONTESTS,
 ];
 
 /// A heartbeat lists at most this many names; the Hub refuses a longer list.

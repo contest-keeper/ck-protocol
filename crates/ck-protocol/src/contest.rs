@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::command::MAX_CONTEST_WINDOW_S;
+use crate::command::{MAX_CONTEST_WINDOW_S, MAX_VJUDGE_CONTESTS};
 use crate::time::{LocalDateTime, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -67,9 +67,41 @@ pub fn contest_window_sha256(start: Timestamp, end: Timestamp) -> String {
     )
 }
 
+/// 0 to [`MAX_VJUDGE_CONTESTS`] ids of 1 or more, in ascending order, each once: the rule of
+/// `set_vjudge_contests`.
+#[must_use]
+pub fn is_valid_vjudge_contests(ids: &[u64]) -> bool {
+    // One order for one set: otherwise two hashes of the same contests would never agree.
+    ids.len() <= MAX_VJUDGE_CONTESTS
+        && ids.first().is_none_or(|first| *first >= 1)
+        && ids.is_sorted_by(|a, b| a < b)
+}
+
+/// SHA-256 as 64 lowercase hex digits of the ids in decimal, in ascending order, joined by `\n`, no
+/// trailing newline. The app reports it as `Heartbeat::vjudge_contests_sha256`; the Hub sends
+/// `set_vjudge_contests` while it differs from the hash of its own list.
+#[must_use]
+pub fn vjudge_contests_sha256(ids: &[u64]) -> String {
+    let lines: Vec<String> = ids.iter().map(u64::to_string).collect();
+    crate::files::sha256_hex(lines.join("\n").as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The apps compute this hash in their own code: `printf '871412\n871500' | shasum -a 256`.
+    #[test]
+    fn the_hash_of_the_vjudge_contests_is_over_one_id_a_line() {
+        assert_eq!(
+            vjudge_contests_sha256(&[871_412, 871_500]),
+            "1429701ce370023889de6a90b55ecb6d1cf7bd04a27b676bd373e697f49c2437"
+        );
+        assert_eq!(
+            vjudge_contests_sha256(&[]),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
 
     fn at(text: &str) -> Timestamp {
         text.parse().expect("time")

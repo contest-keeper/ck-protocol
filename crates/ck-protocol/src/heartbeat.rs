@@ -193,6 +193,10 @@ pub struct Heartbeat {
     /// `set_contest_window` while it differs from its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contest_window_sha256: Option<String>,
+    /// [`vjudge_contests_sha256`](crate::vjudge_contests_sha256) of the list in force from the last
+    /// `set_vjudge_contests`. Left out while there is none, which the Hub reads as an empty list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vjudge_contests_sha256: Option<String>,
     /// The event queue and the disk. Left out by a stick that does not report it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<QueueState>,
@@ -215,7 +219,7 @@ pub struct Heartbeat {
 }
 
 impl Heartbeat {
-    /// Whether the capability list and optional contest-window and device inventory digests are
+    /// Whether the capability list and optional contest-window, vJudge contests and device inventory digests are
     /// well formed. The list has at most [`MAX_CAPABILITIES`](crate::capability::MAX_CAPABILITIES)
     /// valid names, and each digest has 64 lowercase hex digits.
     #[must_use]
@@ -223,6 +227,10 @@ impl Heartbeat {
         is_valid_capability_list(&self.capabilities)
             && self
                 .contest_window_sha256
+                .as_deref()
+                .is_none_or(is_valid_sha256)
+            && self
+                .vjudge_contests_sha256
                 .as_deref()
                 .is_none_or(is_valid_sha256)
             && self.devices_sha256.as_deref().is_none_or(is_valid_sha256)
@@ -264,6 +272,7 @@ mod tests {
             connectivity: None,
             capabilities: vec![],
             contest_window_sha256: None,
+            vjudge_contests_sha256: None,
             queue: None,
             protection: None,
             clock_offset_ms: None,
@@ -548,6 +557,10 @@ mod tests {
         for bad in ["", "C8", &"c8".repeat(33), &"zz".repeat(32)] {
             parsed.contest_window_sha256 = Some(bad.to_owned());
             assert!(!parsed.reports_within_limits(), "{bad:?}");
+            parsed.contest_window_sha256 = None;
+            parsed.vjudge_contests_sha256 = Some(bad.to_owned());
+            assert!(!parsed.reports_within_limits(), "{bad:?}");
+            parsed.vjudge_contests_sha256 = None;
         }
     }
 }
